@@ -314,7 +314,11 @@ own logic instead, redefine the abilities in your app's `AuthServiceProvider` / 
 Gate::define('authentication.manage-users', fn ($user) => $user->is_super_admin);
 ```
 
-`POST /api/login` is rate limited by `login_throttle` (default `5,1`: 5 attempts per minute per IP).
+Only **active** roles and permissions count: setting a role inactive or a permission to status `9` revokes the access it grants.
+
+Treat both abilities as superuser-level: `roles.manage` can attach any permission (including `users.manage`) to a role, and `users.manage` can reset any user's password.
+
+`POST /api/login` is rate limited by `login_throttle` (default `5,1`: 5 attempts per minute per IP, successful ones included). Behind a load balancer or reverse proxy, configure Laravel's trusted proxies, or every user shares the proxy's IP and its limit.
 
 #### Upgrading from v1.x
 

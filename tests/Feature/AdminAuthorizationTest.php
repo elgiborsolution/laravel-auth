@@ -67,6 +67,20 @@ class AdminAuthorizationTest extends TestCase
         $this->actingAs($user, 'api')->getJson('api/roles')->assertOk();
     }
 
+    public function test_inactive_role_or_permission_grants_nothing(): void
+    {
+        $victim = $this->user();
+        $body = ['password' => 'hacked123', 'password_confirmation' => 'hacked123'];
+
+        $admin = $this->user(['users.manage']);
+        $admin->role->update(['is_active' => false]);
+        $this->actingAs($admin, 'api')->postJson("api/user/{$victim->uuid}/reset-password", $body)->assertForbidden();
+
+        $admin2 = $this->user(['users.manage']);
+        Permission::where('name', 'users.manage')->update(['status' => 9]);
+        $this->actingAs($admin2, 'api')->postJson("api/user/{$victim->uuid}/reset-password", $body)->assertForbidden();
+    }
+
     public function test_role_admin_can_create_role(): void
     {
         $this->actingAs($this->user(['roles.manage']), 'api')
