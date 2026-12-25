@@ -3,6 +3,11 @@
 namespace ElgiborSolution\Authentication\Tests\Feature;
 
 use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
+use ElgiborSolution\Authentication\Events\UserAuthenticated;
+use ElgiborSolution\Authentication\Http\Controllers\AuthController;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use ElgiborSolution\Authentication\Tests\TestCase;
 use ElgiborSolution\Authentication\Tests\TestUser;
 use Illuminate\Support\Facades\Hash;
@@ -136,6 +141,7 @@ class TwoFactorLoginTest extends TestCase
         $challenge = $this->challenge($this->user(true));
 
         $this->travel(301)->seconds();
+        $this->assertTrue(Cache::has(AuthController::challengeKey($challenge)), 'cache entry outlives expires_at');
 
         $this->verify($challenge, '123456')->assertStatus(401);
         $this->assertSame([], TestUser::$issuedTokens);
@@ -149,6 +155,69 @@ class TwoFactorLoginTest extends TestCase
         $this->verify($challenge, '123456')->assertStatus(401);
 
         $this->assertCount(1, TestUser::$issuedTokens);
+    }
+
+    public function test_concurrent_success_issues_one_token(): void
+    {
+        $challenge = $this->challenge($this->user(true));
+        // A racing request already passed verification and claimed the challenge.
+        Cache::add(AuthController::challengeKey($challenge).':used', true, 60);
+
+        $this->verify($challenge, '123456')->assertStatus(401);
+        $this->assertSame([], TestUser::$issuedTokens);
+    }
+
+    public function test_attempt_counter_survives_dead_challenge(): void
+    {
+        $challenge = $this->challenge($this->user(true));
+        $key = AuthController::challengeKey($challenge);
+        for ($i = 0; $i < 5; $i++) {
+            $this->verify($challenge, '000000');
+        }
+
+        $this->assertFalse(Cache::has($key));
+        $this->assertSame(5, Cache::get($key.':attempts'));
+    }
+
+    public function test_verify_route_has_its_own_rate_limit(): void
+    {
+        config(['authentication.two_factor.max_attempts' => 100]);
+        $challenge = $this->challenge($this->user(true));
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->verify($challenge, '000000')->assertStatus(401);
+        }
+        $this->verify($challenge, '123456')->assertStatus(429);
+    }
+
+    public function test_login_listeners_run_after_the_code_for_two_factor_users(): void
+    {
+        config(['authentication.login_extra_fields' => ['tenant_id']]);
+        Schema::table('users', fn ($t) => $t->string('tenant_id')->nullable());
+        $seen = [];
+        Event::listen(UserAuthenticated::class, function ($event) use (&$seen) {
+            $seen[] = $event->request->input('tenant_id');
+
+            return 'Account suspended.';
+        });
+        $user = $this->user(true);
+        $user->forceFill(['tenant_id' => 't1'])->save();
+
+        $challenge = $this->postJson('api/login', ['email' => $user->email, 'password' => 'secret-password', 'tenant_id' => 't1'])
+            ->assertOk()->json('challenge');
+        $this->assertSame([], $seen);
+
+        $this->verify($challenge, '123456')->assertStatus(401)->assertJsonPath('errors.auth.0', 'Account suspended.');
+        $this->assertSame(['t1'], $seen);
+        $this->assertSame([], TestUser::$issuedTokens);
+    }
+
+    public function test_login_listeners_still_run_at_login_without_two_factor(): void
+    {
+        Event::listen(UserAuthenticated::class, fn () => 'Account suspended.');
+
+        $this->login($this->user())->assertStatus(401);
+        $this->assertSame([], TestUser::$issuedTokens);
     }
 
     public function test_disabled_config_skips_two_factor(): void

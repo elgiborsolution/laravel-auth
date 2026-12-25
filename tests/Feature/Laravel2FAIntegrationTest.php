@@ -83,6 +83,22 @@ class Laravel2FAIntegrationTest extends TestCase
             ->assertOk()->assertJsonStructure(['token']);
     }
 
+    public function test_laravel_2fa_lock_holds_across_new_logins(): void
+    {
+        $secret = Base32::randomSecret(20);
+        $user = $this->user(['method' => 'totp', 'totp_secret' => $secret]);
+
+        $challenge = $this->challenge($user)->json('challenge');
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('api/login/two-factor', ['challenge' => $challenge, 'code' => '000000'])->assertStatus(401);
+        }
+
+        // Fresh challenge, correct code: still refused while the user is locked.
+        $challenge = $this->challenge($user)->json('challenge');
+        $this->postJson('api/login/two-factor', ['challenge' => $challenge, 'code' => TOTP::now($secret)])->assertStatus(401);
+        $this->assertNotNull(TwoFASetting::where('user_id', (string) $user->id)->value('locked_until'));
+    }
+
     public function test_user_without_2fa_is_not_challenged(): void
     {
         $user = TestUser::create(['name' => 'u', 'email' => 'plain@example.com', 'password' => Hash::make('secret-password'), 'uuid' => (string) Str::uuid()]);

@@ -6,10 +6,10 @@ use ElgiborSolution\Authentication\Http\Controllers\RoleController;
 use ElgiborSolution\Authentication\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
-$loginThrottle = array_filter([config('authentication.login_throttle') ? 'throttle:'.config('authentication.login_throttle') : null]);
-
-Route::post('api/login', [AuthController::class, 'login'])->middleware($loginThrottle);
-Route::post(config('authentication.two_factor.path', 'api/login/two-factor'), [AuthController::class, 'twoFactorLogin'])->middleware($loginThrottle);
+Route::post('api/login', [AuthController::class, 'login'])
+    ->middleware(array_filter([config('authentication.login_throttle') ? 'throttle:'.config('authentication.login_throttle') : null]));
+Route::post(config('authentication.two_factor.path', 'api/login/two-factor'), [AuthController::class, 'twoFactorLogin'])
+    ->middleware('throttle:authentication-two-factor');
 
 Route::middleware('auth:api')->group(function () {
     // Auth

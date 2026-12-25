@@ -88,34 +88,15 @@ class AuthController extends Controller
 
         $user = Auth::user();
 
-        // Dispatch an event to allow applications to hook into the authentication process.
-        // Listeners can return false, a string error message, or an array with error details to interrupt the login.
-        $responses = event(new UserAuthenticated($user, $request));
-
-        foreach ($responses as $response) {
-            if ($response === false) {
-                Auth::logout();
-
-                return $this->errorResponse(['auth' => ['Login interrupted by custom checks.']], 401, 'Unauthorized');
-            } elseif (is_string($response)) {
-                Auth::logout();
-
-                return $this->errorResponse(['auth' => [$response]], 401, 'Unauthorized');
-            } elseif (is_array($response)) {
-                Auth::logout();
-
-                return $this->errorResponse($response, 401, 'Unauthorized');
-            }
-        }
-
+        // 2FA users: UserAuthenticated fires at step 2, once the code is verified.
         $twoFactor = $this->twoFactorProvider();
         if ($twoFactor && $twoFactor->isEnabledFor($user)) {
             Auth::logout();
 
-            return $this->startTwoFactorChallenge($twoFactor, $user);
+            return $this->startTwoFactorChallenge($twoFactor, $user, $request->only($extraFields));
         }
 
-        return $this->issueToken($user);
+        return $this->runLoginChecks($user, $request) ?? $this->issueToken($user);
     }
 
     /**
@@ -135,24 +116,25 @@ class AuthController extends Controller
         // One message for every failure, so callers can't tell a bad challenge from a bad code.
         $fail = fn () => $this->errorResponse(['code' => ['Invalid or expired verification code.']], 401, 'Unauthorized');
 
-        $key = 'authentication:2fa:'.hash('sha256', $request->input('challenge'));
+        $key = static::challengeKey($request->input('challenge'));
         $challenge = Cache::get($key);
         $twoFactor = $this->twoFactorProvider();
 
         if (! is_array($challenge) || $challenge['expires_at'] < now()->getTimestamp() || ! $twoFactor) {
             Cache::forget($key);
-            Cache::forget($key.':attempts');
 
             return $fail();
         }
 
+        // The counter outlives the challenge (never deleted here), so a racing
+        // request can't restart it; add() guarantees it has a TTL before incrementing.
         $maxAttempts = (int) config('authentication.two_factor.max_attempts', 5);
+        Cache::add($key.':attempts', 0, $this->challengeCacheTtl());
         $attempts = Cache::increment($key.':attempts');
         $user = Auth::getProvider()->retrieveById($challenge['user_id']);
 
         if ($attempts === false || $attempts > $maxAttempts || ! $user) {
             Cache::forget($key);
-            Cache::forget($key.':attempts');
 
             return $fail();
         }
@@ -160,20 +142,58 @@ class AuthController extends Controller
         if (! $twoFactor->verify($user, (string) $request->input('code'))) {
             if ($attempts >= $maxAttempts) {
                 Cache::forget($key);
-                Cache::forget($key.':attempts');
             }
 
             return $fail();
         }
 
         // Single use, atomically: only the first successful request gets a token.
-        if (! Cache::add($key.':used', true, (int) config('authentication.two_factor.challenge_ttl', 300))) {
+        if (! Cache::add($key.':used', true, $this->challengeCacheTtl())) {
             return $fail();
         }
         Cache::forget($key);
-        Cache::forget($key.':attempts');
 
-        return $this->issueToken($user);
+        // Listeners see the login's extra fields (e.g. tenant_id) as at step 1.
+        $request->merge($challenge['extra'] ?? []);
+        Auth::setUser($user);
+
+        return $this->runLoginChecks($user, $request) ?? $this->issueToken($user);
+    }
+
+    /**
+     * Dispatch UserAuthenticated; a listener returning false, a string or an
+     * array interrupts the login with that error.
+     */
+    protected function runLoginChecks($user, Request $request): ?JsonResponse
+    {
+        foreach (event(new UserAuthenticated($user, $request)) as $response) {
+            if ($response === false) {
+                Auth::logout();
+
+                return $this->errorResponse(['auth' => ['Login interrupted by custom checks.']], 401, 'Unauthorized');
+            } elseif (is_string($response)) {
+                Auth::logout();
+
+                return $this->errorResponse(['auth' => [$response]], 401, 'Unauthorized');
+            } elseif (is_array($response)) {
+                Auth::logout();
+
+                return $this->errorResponse($response, 401, 'Unauthorized');
+            }
+        }
+
+        return null;
+    }
+
+    public static function challengeKey(string $challenge): string
+    {
+        return 'authentication:2fa:'.hash('sha256', $challenge);
+    }
+
+    /** Cache entries live a minute past expires_at, so expires_at is the authoritative check. */
+    protected function challengeCacheTtl(): int
+    {
+        return (int) config('authentication.two_factor.challenge_ttl', 300) + 60;
     }
 
     /**
@@ -191,7 +211,7 @@ class AuthController extends Controller
         return filter_var($enabled, FILTER_VALIDATE_BOOLEAN) ? app(TwoFactorProvider::class) : null;
     }
 
-    protected function startTwoFactorChallenge(TwoFactorProvider $twoFactor, $user): JsonResponse
+    protected function startTwoFactorChallenge(TwoFactorProvider $twoFactor, $user, array $extra): JsonResponse
     {
         try {
             $sent = $twoFactor->sendCode($user);
@@ -201,10 +221,10 @@ class AuthController extends Controller
 
         $ttl = (int) config('authentication.two_factor.challenge_ttl', 300);
         $challenge = Str::random(64);
-        $key = 'authentication:2fa:'.hash('sha256', $challenge);
+        $key = static::challengeKey($challenge);
 
-        Cache::put($key, ['user_id' => $user->getAuthIdentifier(), 'expires_at' => now()->getTimestamp() + $ttl], $ttl);
-        Cache::put($key.':attempts', 0, $ttl);
+        Cache::put($key, ['user_id' => $user->getAuthIdentifier(), 'extra' => $extra, 'expires_at' => now()->getTimestamp() + $ttl], $this->challengeCacheTtl());
+        Cache::put($key.':attempts', 0, $this->challengeCacheTtl());
 
         return response()->json(array_merge([
             'two_factor_required' => true,

@@ -8,7 +8,9 @@ use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Models\Permission;
 use ElgiborSolution\Authentication\TwoFactor\Laravel2FAProvider;
 use ESolution\Laravel2FA\Services\TwoFAService;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passport\Passport;
@@ -40,6 +42,11 @@ class AuthenticationServiceProvider extends ServiceProvider
     public function boot()
     {
         $this->registerGates();
+
+        // Code guesses per challenge and IP, independent of the login limit.
+        RateLimiter::for('authentication-two-factor', fn ($request) => Limit::perMinute(10)
+            ->by(hash('sha256', (string) $request->input('challenge')).'|'.$request->ip()));
+
         $this->registerRoutes();
         $this->registerPublishing();
         $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');

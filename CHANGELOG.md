@@ -20,4 +20,4 @@ All notable changes to this package are documented here ([Keep a Changelog](http
 ### Changed (breaking)
 - Grant `System.Users.*`, `System.Roles.*`, `System.Permissions.Edit` to admin roles (see README › Upgrading from v1.x).
 - Change-password requests must send `current_password`.
-- `POST /api/login` may return `{ two_factor_required: true, challenge, expires_in, method }` (no token) for users with 2FA enabled; frontends must handle it (see README › Two-factor login).
+- `POST /api/login` may return `{ two_factor_required: true, challenge, expires_in, method }` (no token) for users with 2FA enabled; frontends must handle it (see README › Two-factor login). For those users `UserAuthenticated` now fires after the code, not after the password.

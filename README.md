@@ -275,11 +275,15 @@ POST /api/login/two-factor
 
 and receives the same response as a normal login (`token`, `data`; central-scope token when two-step login is on). `last_login_at` is set only now.
 
+**`UserAuthenticated` listeners** run once per login, right before the token is issued: after the password for users without 2FA, after the code for users with 2FA (not at the password step). A blocking response (string / array) works the same at either step. At step 2, `$event->request` is the verification request with the login's `login_extra_fields` (e.g. `tenant_id`) merged in.
+
 - The challenge is stored hashed in the cache, expires after `challenge_ttl` seconds, and is single use.
 - After `max_attempts` wrong codes the challenge is discarded; the user logs in again.
 - Every failure returns the same `401` message, whether the challenge or the code was wrong.
-- The route is throttled by `login_throttle` (shared with `/api/login`).
+- The route has its own rate limiter, `authentication-two-factor`: 10 requests per minute per challenge and IP (redefine it with `RateLimiter::for()` in your app to change it).
 - For `self` codes, laravel-2fa's resend cooldown applies: logging in again within it returns `429`.
+
+> **Keep Passport's password grant disabled.** `Passport::enablePasswordGrant()` lets clients get tokens from `/oauth/token` with only a username and password, bypassing this login route, its listeners and two-factor login.
 
 **Provider.** With [elgibor-solution/laravel-2fa](https://github.com/elgiborsolution/laravel-2fa) installed this works out of the box: users with 2FA enabled there are challenged (purpose `login`); for method `self` the code is sent to the destination on file (`config('2fa.destinations')`) on the first enabled channel in `config('2fa.channels')`. To use something else, bind your own implementation:
 
@@ -297,7 +301,7 @@ $this->app->bind(TwoFactorProvider::class, MyTwoFactor::class);
 | `enabled` | `'auto'` | `'auto'`: on when a `TwoFactorProvider` is bound (laravel-2fa installed or your own). `true`: required (errors if no provider). `false`: off. |
 | `challenge_ttl` | `300` | Seconds a challenge is valid. |
 | `max_attempts` | `5` | Wrong codes before the challenge is discarded. |
-| `path` | `'api/login/two-factor'` | Verification route. |
+| `path` | `'api/login/two-factor'` | Verification route (rate limiter `authentication-two-factor`). |
 
 ---
 
