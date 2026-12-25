@@ -40,7 +40,7 @@ Build secure, scalable API authentication processes with built-in role & permiss
 ## Requirements
 
 - PHP ≥ 8.3
-- Laravel 11.x or 12.x
+- Laravel 11.x, 12.x or 13.x (CI tests 12 and 13)
 - Database MySQL 8+ or PostgreSQL 14+
 
 ---
