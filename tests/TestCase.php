@@ -37,4 +37,17 @@ class TestUser extends Authenticatable
     protected $table = 'users';
 
     protected $guarded = [];
+
+    /** Tokens "issued" by login (stands in for Passport's HasApiTokens). */
+    public static array $issuedTokens = [];
+
+    public function createToken(string $name, array $scopes = [])
+    {
+        static::$issuedTokens[] = ['user_id' => $this->getKey(), 'name' => $name, 'scopes' => $scopes];
+
+        return (object) [
+            'accessToken' => 'test-token-'.count(static::$issuedTokens),
+            'token' => new class { public function save(): void {} },
+        ];
+    }
 }

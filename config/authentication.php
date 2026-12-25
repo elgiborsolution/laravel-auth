@@ -144,4 +144,30 @@ return [
         'tenant_relation' => 'tenants',
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Two-Factor Login
+    |--------------------------------------------------------------------------
+    |
+    | When a user has 2FA enabled, POST /api/login returns a short-lived
+    | challenge instead of a token: { two_factor_required, challenge,
+    | expires_in, method }. The client then POSTs { challenge, code } to `path`
+    | to receive the token.
+    |
+    |   enabled       : 'auto' (on when a TwoFactorProvider is bound, which
+    |                   happens automatically when elgibor-solution/laravel-2fa
+    |                   is installed), true, or false
+    |   challenge_ttl : seconds a challenge stays valid
+    |   max_attempts  : wrong codes allowed before the challenge is discarded
+    |   path          : URI of the verification route (throttled by login_throttle)
+    |
+    */
+
+    'two_factor' => [
+        'enabled' => 'auto',
+        'challenge_ttl' => 300,
+        'max_attempts' => 5,
+        'path' => 'api/login/two-factor',
+    ],
+
 ];

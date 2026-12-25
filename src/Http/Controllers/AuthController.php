@@ -2,6 +2,7 @@
 
 namespace ElgiborSolution\Authentication\Http\Controllers;
 
+use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Events\UserAuthenticated;
 use ElgiborSolution\Authentication\Http\Resources\UserResource;
 use ElgiborSolution\Authentication\Traits\ApiResponse;
@@ -9,8 +10,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -105,6 +108,117 @@ class AuthController extends Controller
             }
         }
 
+        $twoFactor = $this->twoFactorProvider();
+        if ($twoFactor && $twoFactor->isEnabledFor($user)) {
+            Auth::logout();
+
+            return $this->startTwoFactorChallenge($twoFactor, $user);
+        }
+
+        return $this->issueToken($user);
+    }
+
+    /**
+     * Second login step: exchange a two-factor challenge + code for a token.
+     */
+    public function twoFactorLogin(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'challenge' => 'required|string|max:128',
+            'code' => 'required|string|max:64',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->errorResponse($validator->errors(), 422, 'Validation Error');
+        }
+
+        // One message for every failure, so callers can't tell a bad challenge from a bad code.
+        $fail = fn () => $this->errorResponse(['code' => ['Invalid or expired verification code.']], 401, 'Unauthorized');
+
+        $key = 'authentication:2fa:'.hash('sha256', $request->input('challenge'));
+        $challenge = Cache::get($key);
+        $twoFactor = $this->twoFactorProvider();
+
+        if (! is_array($challenge) || $challenge['expires_at'] < now()->getTimestamp() || ! $twoFactor) {
+            Cache::forget($key);
+            Cache::forget($key.':attempts');
+
+            return $fail();
+        }
+
+        $maxAttempts = (int) config('authentication.two_factor.max_attempts', 5);
+        $attempts = Cache::increment($key.':attempts');
+        $user = Auth::getProvider()->retrieveById($challenge['user_id']);
+
+        if ($attempts === false || $attempts > $maxAttempts || ! $user) {
+            Cache::forget($key);
+            Cache::forget($key.':attempts');
+
+            return $fail();
+        }
+
+        if (! $twoFactor->verify($user, (string) $request->input('code'))) {
+            if ($attempts >= $maxAttempts) {
+                Cache::forget($key);
+                Cache::forget($key.':attempts');
+            }
+
+            return $fail();
+        }
+
+        // Single use, atomically: only the first successful request gets a token.
+        if (! Cache::add($key.':used', true, (int) config('authentication.two_factor.challenge_ttl', 300))) {
+            return $fail();
+        }
+        Cache::forget($key);
+        Cache::forget($key.':attempts');
+
+        return $this->issueToken($user);
+    }
+
+    /**
+     * The bound second factor, or null when two-factor login is off.
+     */
+    protected function twoFactorProvider(): ?TwoFactorProvider
+    {
+        $enabled = config('authentication.two_factor.enabled', 'auto');
+
+        if ($enabled === 'auto') {
+            return app()->bound(TwoFactorProvider::class) ? app(TwoFactorProvider::class) : null;
+        }
+
+        // true without a bound provider fails loudly instead of silently skipping 2FA
+        return filter_var($enabled, FILTER_VALIDATE_BOOLEAN) ? app(TwoFactorProvider::class) : null;
+    }
+
+    protected function startTwoFactorChallenge(TwoFactorProvider $twoFactor, $user): JsonResponse
+    {
+        try {
+            $sent = $twoFactor->sendCode($user);
+        } catch (\RuntimeException $e) {
+            return $this->errorResponse(['two_factor' => ['Could not send the verification code. Please try again shortly.']], 429, 'Too Many Requests');
+        }
+
+        $ttl = (int) config('authentication.two_factor.challenge_ttl', 300);
+        $challenge = Str::random(64);
+        $key = 'authentication:2fa:'.hash('sha256', $challenge);
+
+        Cache::put($key, ['user_id' => $user->getAuthIdentifier(), 'expires_at' => now()->getTimestamp() + $ttl], $ttl);
+        Cache::put($key.':attempts', 0, $ttl);
+
+        return response()->json(array_merge([
+            'two_factor_required' => true,
+            'challenge' => $challenge,
+            'expires_in' => $ttl,
+            'method' => $sent === null ? 'totp' : 'self',
+        ], $sent === null ? [] : ['channel' => $sent['channel'] ?? null]), 200);
+    }
+
+    /**
+     * Issue the access token for a fully authenticated user.
+     */
+    protected function issueToken($user): JsonResponse
+    {
         try {
             $user->forceFill(['last_login_at' => now()])->save();
         } catch (\Throwable $e) {

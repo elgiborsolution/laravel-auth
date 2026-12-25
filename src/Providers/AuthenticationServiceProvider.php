@@ -4,7 +4,10 @@ namespace ElgiborSolution\Authentication\Providers;
 
 use ElgiborSolution\Authentication\Console\InstallCommand;
 use ElgiborSolution\Authentication\Console\SyncPermissionsCommand;
+use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Models\Permission;
+use ElgiborSolution\Authentication\TwoFactor\Laravel2FAProvider;
+use ESolution\Laravel2FA\Services\TwoFAService;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +25,11 @@ class AuthenticationServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(
             __DIR__.'/../../config/authentication.php', 'authentication'
         );
+
+        // Default second factor when laravel-2fa is installed; apps may bind their own.
+        if (class_exists(TwoFAService::class)) {
+            $this->app->bindIf(TwoFactorProvider::class, fn ($app) => new Laravel2FAProvider($app->make(TwoFAService::class)));
+        }
     }
 
     /**

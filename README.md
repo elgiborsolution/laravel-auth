@@ -18,6 +18,7 @@ Build secure, scalable API authentication processes with built-in role & permiss
   - [3. Fetch User Profile](#3-fetch-user-profile)
   - [4. Manage Roles & Permissions](#4-manage-roles--permissions)
 - [Advanced: Custom Login Validation](#advanced-custom-login-validation)
+- [Two-factor login](#two-factor-login)
 - [API Reference](#api-reference)
   - [Public Authentication Routes](#public-authentication-routes)
   - [Authorization Admin Routes](#authorization-admin-routes)
@@ -257,6 +258,49 @@ protected $listen = [
 
 ---
 
+## Two-factor login
+
+When a user has two-factor authentication enabled, `POST /api/login` checks the password (and your `UserAuthenticated` listeners) but does **not** issue a token. It returns a challenge instead:
+
+```json
+{ "two_factor_required": true, "challenge": "<64 chars>", "expires_in": 300, "method": "totp" }
+```
+
+`method` is `totp` (code from an authenticator app) or `self` (a code was just sent; `channel` says where, e.g. `email`). The client then sends the code:
+
+```http
+POST /api/login/two-factor
+{ "challenge": "<from login>", "code": "123456" }
+```
+
+and receives the same response as a normal login (`token`, `data`; central-scope token when two-step login is on). `last_login_at` is set only now.
+
+- The challenge is stored hashed in the cache, expires after `challenge_ttl` seconds, and is single use.
+- After `max_attempts` wrong codes the challenge is discarded; the user logs in again.
+- Every failure returns the same `401` message, whether the challenge or the code was wrong.
+- The route is throttled by `login_throttle` (shared with `/api/login`).
+- For `self` codes, laravel-2fa's resend cooldown applies: logging in again within it returns `429`.
+
+**Provider.** With [elgibor-solution/laravel-2fa](https://github.com/elgiborsolution/laravel-2fa) installed this works out of the box: users with 2FA enabled there are challenged (purpose `login`); for method `self` the code is sent to the destination on file (`config('2fa.destinations')`) on the first enabled channel in `config('2fa.channels')`. To use something else, bind your own implementation:
+
+```php
+use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
+
+$this->app->bind(TwoFactorProvider::class, MyTwoFactor::class);
+// isEnabledFor($user): bool, verify($user, string $code): bool, sendCode($user): ?array
+```
+
+**Config** (`authentication.two_factor`):
+
+| Key | Default | |
+| :--- | :--- | :--- |
+| `enabled` | `'auto'` | `'auto'`: on when a `TwoFactorProvider` is bound (laravel-2fa installed or your own). `true`: required (errors if no provider). `false`: off. |
+| `challenge_ttl` | `300` | Seconds a challenge is valid. |
+| `max_attempts` | `5` | Wrong codes before the challenge is discarded. |
+| `path` | `'api/login/two-factor'` | Verification route. |
+
+---
+
 ## API Reference
 
 ### Public Authentication Routes
@@ -264,7 +308,8 @@ The login route is public and has '/auth' stripped from the prefix.
 
 | Method | Endpoint | Description | Request Body |
 | :--- | :--- | :--- | :--- |
-| **POST** | `/api/login` | Authenticate user and issue token | `email`, `password`, + `login_extra_fields` |
+| **POST** | `/api/login` | Authenticate user and issue token (or a two-factor challenge) | `email`, `password`, + `login_extra_fields` |
+| **POST** | `/api/login/two-factor` | Exchange a two-factor challenge + code for a token | `challenge`, `code` |
 
 ### Protected Authentication Routes
 These routes require the `auth:api` middleware and are prefixed with `/api/auth`.
@@ -341,3 +386,4 @@ After upgrading:
 1. Run `php artisan authentication:sync-permissions` and attach the `System.*` permissions above to your admin role, or the admin screens get `403`.
 2. Rename existing permissions to `Module.Resource.Action` if you want them to work with `can:` / `@can` (old names keep working with `hasPermissionTo()`).
 3. Update "change password" forms to send `current_password`.
+4. Two-factor login: users with 2FA enabled (laravel-2fa installed, or your own `TwoFactorProvider`) no longer get a token from `POST /api/login`. Frontends must handle `two_factor_required: true` by asking for the code and calling `POST /api/login/two-factor` (see [Two-factor login](#two-factor-login)). Set `authentication.two_factor.enabled` to `false` to keep the old behaviour.
