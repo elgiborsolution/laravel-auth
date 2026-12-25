@@ -289,6 +289,7 @@ class AuthController extends Controller
     public function resetPassword(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
+            'current_password' => 'required|string',
             'password' => 'required|string|min:8|confirmed',
         ]);
 
@@ -297,6 +298,12 @@ class AuthController extends Controller
         }
 
         $user = $request->user();
+
+        // A stolen token alone must not be enough to take over the account.
+        if (! Hash::check($request->input('current_password'), $user->password)) {
+            return $this->errorResponse(['current_password' => ['The current password is incorrect.']], 422, 'The current password is incorrect.');
+        }
+
         $user->password = Hash::make($request->input('password'));
         $user->password_changed_at = now();
         $user->save();

@@ -3,6 +3,7 @@
 namespace ElgiborSolution\Authentication\Providers;
 
 use ElgiborSolution\Authentication\Console\InstallCommand;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passport\Passport;
@@ -28,6 +29,7 @@ class AuthenticationServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        $this->registerGates();
         $this->registerRoutes();
         $this->registerPublishing();
         $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
@@ -49,6 +51,25 @@ class AuthenticationServiceProvider extends ServiceProvider
             $this->commands([
                 InstallCommand::class,
             ]);
+        }
+    }
+
+    /**
+     * Admin abilities used by the package routes. Deny unless the user's role
+     * holds the configured permission. Apps may redefine these abilities.
+     *
+     * @return void
+     */
+    protected function registerGates()
+    {
+        foreach (['manage-users' => 'manage_users', 'manage-roles' => 'manage_roles'] as $ability => $key) {
+            Gate::define('authentication.'.$ability, function ($user) use ($key) {
+                $permission = config('authentication.permissions.'.$key);
+
+                return is_string($permission) && $permission !== ''
+                    && method_exists($user, 'hasPermissionTo')
+                    && $user->hasPermissionTo($permission);
+            });
         }
     }
 

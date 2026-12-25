@@ -45,6 +45,37 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Login Rate Limit
+    |--------------------------------------------------------------------------
+    |
+    | Laravel "throttle" middleware parameters applied to POST /api/login,
+    | as "maxAttempts,decayMinutes". Set to null to disable (not recommended).
+    |
+    */
+
+    'login_throttle' => '5,1',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Admin Permissions
+    |--------------------------------------------------------------------------
+    |
+    | Permission names (permissions.name) a user's role must hold to call the
+    | admin routes. They back the Gate abilities "authentication.manage-users"
+    | (reset another user's password, read password status) and
+    | "authentication.manage-roles" (create/update/delete roles, change role
+    | status, toggle permissions). Redefine those Gate abilities in your app
+    | to use your own authorization logic instead.
+    |
+    */
+
+    'permissions' => [
+        'manage_users' => 'users.manage',
+        'manage_roles' => 'roles.manage',
+    ],
+
     'login_fields' => ['email'],
 
     /*

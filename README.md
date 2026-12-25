@@ -275,14 +275,50 @@ These routes require the `auth:api` middleware and are prefixed with `/api/auth`
 | **POST** | `/api/auth/logout` | Revoke the current access token | — *(Requires Authorization Header)* |
 
 ### Authorization Admin Routes
-All routes require the `auth:api` middleware.
+All routes require the `auth:api` middleware. Routes marked with an ability also
+require that Gate ability (see [Securing Admin Routes](#securing-admin-routes)); without it they return `403`.
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| **GET** | `/roles` | List all roles (paginated and cached) |
-| **POST** | `/roles` | Create a new role with specific permissions |
-| **GET** | `/roles/{id}` | Show specific role details |
-| **PUT** | `/roles/{id}` | Update an existing role |
-| **DELETE** | `/roles/{id}` | Delete a role (if not protected) |
-| **GET** | `/permissions` | List all available permissions |
-| **PATCH** | `/permissions/{id}/toggle-status` | Toggle permission status (Active 1 / Inactive 9) |
+| Method | Endpoint | Description | Ability |
+| :--- | :--- | :--- | :--- |
+| **GET** | `/roles` | List all roles (paginated and cached) | — |
+| **POST** | `/roles` | Create a new role with specific permissions | `authentication.manage-roles` |
+| **GET** | `/roles/{id}` | Show specific role details | — |
+| **PUT** | `/roles/{id}` | Update an existing role | `authentication.manage-roles` |
+| **DELETE** | `/roles/{id}` | Delete a role (if not protected) | `authentication.manage-roles` |
+| **PUT** | `/roles/status/{id}` | Change role status | `authentication.manage-roles` |
+| **GET** | `/permissions` | List all available permissions | — |
+| **PATCH** | `/permissions/{id}/toggle-status` | Toggle permission status (Active 1 / Inactive 9) | `authentication.manage-roles` |
+| **POST** | `/user/{uuid}/reset-password` | Set another user's password | `authentication.manage-users` |
+| **GET** | `/user/password-status/{uuid}` | Read another user's password status | `authentication.manage-users` |
+
+`POST /reset-password` (change your own password) now requires `current_password`
+in addition to `password` and `password_confirmation`.
+
+### Securing Admin Routes
+
+Admin routes are denied by default. Access is granted through two Gate abilities,
+which by default pass when the user's role holds the permission named in config:
+
+```php
+// config/authentication.php
+'permissions' => [
+    'manage_users' => 'users.manage',   // authentication.manage-users
+    'manage_roles' => 'roles.manage',   // authentication.manage-roles
+],
+```
+
+Create those rows in `permissions` and attach them to your admin role. To use your
+own logic instead, redefine the abilities in your app's `AuthServiceProvider` / `AppServiceProvider::boot()`:
+
+```php
+Gate::define('authentication.manage-users', fn ($user) => $user->is_super_admin);
+```
+
+`POST /api/login` is rate limited by `login_throttle` (default `5,1`: 5 attempts per minute per IP).
+
+#### Upgrading from v1.x
+
+Before this change every logged-in user could reset any user's password and edit
+roles/permissions. After upgrading, grant `users.manage` / `roles.manage` to your
+admin role (or redefine the Gates) or the admin screens will get `403`, and update
+"change password" forms to send `current_password`.
