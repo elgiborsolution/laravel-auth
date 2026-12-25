@@ -18,6 +18,7 @@ Build secure, scalable API authentication processes with built-in role & permiss
   - [3. Fetch User Profile](#3-fetch-user-profile)
   - [4. Manage Roles & Permissions](#4-manage-roles--permissions)
 - [Advanced: Custom Login Validation](#advanced-custom-login-validation)
+- [Two-factor login](#two-factor-login)
 - [API Reference](#api-reference)
   - [Public Authentication Routes](#public-authentication-routes)
   - [Authorization Admin Routes](#authorization-admin-routes)
@@ -40,7 +41,7 @@ Build secure, scalable API authentication processes with built-in role & permiss
 ## Requirements
 
 - PHP ≥ 8.3
-- Laravel 11.x or 12.x
+- Laravel 11.x, 12.x or 13.x (CI tests 12 and 13)
 - Database MySQL 8+ or PostgreSQL 14+
 
 ---
@@ -257,6 +258,53 @@ protected $listen = [
 
 ---
 
+## Two-factor login
+
+When a user has two-factor authentication enabled, `POST /api/login` checks the password (and your `UserAuthenticated` listeners) but does **not** issue a token. It returns a challenge instead:
+
+```json
+{ "two_factor_required": true, "challenge": "<64 chars>", "expires_in": 300, "method": "totp" }
+```
+
+`method` is `totp` (code from an authenticator app) or `self` (a code was just sent; `channel` says where, e.g. `email`). The client then sends the code:
+
+```http
+POST /api/login/two-factor
+{ "challenge": "<from login>", "code": "123456" }
+```
+
+and receives the same response as a normal login (`token`, `data`; central-scope token when two-step login is on). `last_login_at` is set only now.
+
+**`UserAuthenticated` listeners** run once per login, right before the token is issued: after the password for users without 2FA, after the code for users with 2FA (not at the password step). A blocking response (string / array) works the same at either step. At step 2, `$event->request` is the verification request with the login's `login_extra_fields` (e.g. `tenant_id`) merged in.
+
+- The challenge is stored hashed in the cache, expires after `challenge_ttl` seconds, and is single use.
+- After `max_attempts` wrong codes the challenge is discarded; the user logs in again.
+- Every failure returns the same `401` message, whether the challenge or the code was wrong.
+- The route has its own rate limiter, `authentication-two-factor`: 10 requests per minute per challenge and IP (redefine it with `RateLimiter::for()` in your app to change it).
+- For `self` codes, laravel-2fa's resend cooldown applies: logging in again within it returns `429`.
+
+> **Keep Passport's password grant disabled.** `Passport::enablePasswordGrant()` lets clients get tokens from `/oauth/token` with only a username and password, bypassing this login route, its listeners and two-factor login.
+
+**Provider.** With [elgibor-solution/laravel-2fa](https://github.com/elgiborsolution/laravel-2fa) installed this works out of the box: users with 2FA enabled there are challenged (purpose `login`); for method `self` the code is sent to the destination on file (`config('2fa.destinations')`) on the first enabled channel in `config('2fa.channels')`. To use something else, bind your own implementation:
+
+```php
+use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
+
+$this->app->bind(TwoFactorProvider::class, MyTwoFactor::class);
+// isEnabledFor($user): bool, verify($user, string $code): bool, sendCode($user): ?array
+```
+
+**Config** (`authentication.two_factor`):
+
+| Key | Default | |
+| :--- | :--- | :--- |
+| `enabled` | `'auto'` | `'auto'`: on when a `TwoFactorProvider` is bound (laravel-2fa installed or your own). `true`: required (errors if no provider). `false`: off. |
+| `challenge_ttl` | `300` | Seconds a challenge is valid. |
+| `max_attempts` | `5` | Wrong codes before the challenge is discarded. |
+| `path` | `'api/login/two-factor'` | Verification route (rate limiter `authentication-two-factor`). |
+
+---
+
 ## API Reference
 
 ### Public Authentication Routes
@@ -264,7 +312,8 @@ The login route is public and has '/auth' stripped from the prefix.
 
 | Method | Endpoint | Description | Request Body |
 | :--- | :--- | :--- | :--- |
-| **POST** | `/api/login` | Authenticate user and issue token | `email`, `password`, + `login_extra_fields` |
+| **POST** | `/api/login` | Authenticate user and issue token (or a two-factor challenge) | `email`, `password`, + `login_extra_fields` |
+| **POST** | `/api/login/two-factor` | Exchange a two-factor challenge + code for a token | `challenge`, `code` |
 
 ### Protected Authentication Routes
 These routes require the `auth:api` middleware and are prefixed with `/api/auth`.
@@ -275,14 +324,70 @@ These routes require the `auth:api` middleware and are prefixed with `/api/auth`
 | **POST** | `/api/auth/logout` | Revoke the current access token | — *(Requires Authorization Header)* |
 
 ### Authorization Admin Routes
-All routes require the `auth:api` middleware.
+All routes require the `auth:api` middleware. Routes marked with a permission also
+require it (see [Permissions](#permissions)); without it they return `403`.
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| **GET** | `/roles` | List all roles (paginated and cached) |
-| **POST** | `/roles` | Create a new role with specific permissions |
-| **GET** | `/roles/{id}` | Show specific role details |
-| **PUT** | `/roles/{id}` | Update an existing role |
-| **DELETE** | `/roles/{id}` | Delete a role (if not protected) |
-| **GET** | `/permissions` | List all available permissions |
-| **PATCH** | `/permissions/{id}/toggle-status` | Toggle permission status (Active 1 / Inactive 9) |
+| Method | Endpoint | Description | Ability |
+| :--- | :--- | :--- | :--- |
+| **GET** | `/roles` | List all roles (paginated and cached) | — |
+| **POST** | `/roles` | Create a new role with specific permissions | `System.Roles.Create` |
+| **GET** | `/roles/{id}` | Show specific role details | — |
+| **PUT** | `/roles/{id}` | Update an existing role | `System.Roles.Edit` |
+| **DELETE** | `/roles/{id}` | Delete a role (if not protected) | `System.Roles.Delete` |
+| **PUT** | `/roles/status/{id}` | Change role status | `System.Roles.Edit` |
+| **GET** | `/permissions` | List all available permissions | — |
+| **PATCH** | `/permissions/{id}/toggle-status` | Toggle permission status (Active 1 / Inactive 9) | `System.Permissions.Edit` |
+| **POST** | `/user/{uuid}/reset-password` | Set another user's password | `System.Users.ResetPassword` |
+| **GET** | `/user/password-status/{uuid}` | Read another user's password status | `System.Users.View` |
+
+`POST /reset-password` (change your own password) now requires `current_password`
+in addition to `password` and `password_confirmation`.
+
+### Permissions
+
+Permission names have **three PascalCase segments: `Module.Resource.Action`**, for example
+`System.Users.Edit`, `Inventory.Items.Create`, `Accounting.Journals.Post`.
+
+This package resolves **every** ability in that format: `can:Inventory.Items.Create` route
+middleware, `Gate::allows('Inventory.Items.Create')`, `$user->can(...)` and `@can(...)` pass
+when the user's active role holds an active permission with exactly that name. Other
+Elgibor packages use the same format, so installing laravel-auth is all they need.
+Abilities in other formats are left to your own Gates and policies.
+
+This package's admin routes use (names configurable in `config/authentication.php` → `permissions`):
+
+| Permission | Allows |
+| :--- | :--- |
+| `System.Users.ResetPassword` | Set another user's password |
+| `System.Users.View` | Read another user's password status |
+| `System.Roles.Create` / `Edit` / `Delete` | Manage roles (Edit also covers role status) |
+| `System.Permissions.Edit` | Toggle a permission active/inactive |
+
+Create the permission rows (this package's, plus any names you pass), then attach them to roles:
+
+```bash
+php artisan authentication:sync-permissions
+php artisan authentication:sync-permissions Inventory.Items.Create Inventory.Items.Edit
+```
+
+To grant an ability by other means, define a Gate with the same name in your app:
+
+```php
+Gate::define('System.Users.ResetPassword', fn ($user) => $user->is_super_admin);
+```
+
+Only **active** roles and permissions count: setting a role inactive or a permission to status `9` revokes the access it grants.
+
+Treat `System.Roles.Edit` / `System.Roles.Create` and `System.Users.ResetPassword` as superuser-level: the first two can attach any permission to a role, the last can reset any user's password.
+
+`POST /api/login` is rate limited by `login_throttle` (default `5,1`: 5 attempts per minute per IP, successful ones included). Behind a load balancer or reverse proxy, configure Laravel's trusted proxies, or every user shares the proxy's IP and its limit.
+
+#### Upgrading from v1.x
+
+Before v2 every logged-in user could reset any user's password and edit roles/permissions.
+After upgrading:
+
+1. Run `php artisan authentication:sync-permissions` and attach the `System.*` permissions above to your admin role, or the admin screens get `403`.
+2. Rename existing permissions to `Module.Resource.Action` if you want them to work with `can:` / `@can` (old names keep working with `hasPermissionTo()`).
+3. Update "change password" forms to send `current_password`.
+4. Two-factor login: users with 2FA enabled (laravel-2fa installed, or your own `TwoFactorProvider`) no longer get a token from `POST /api/login`. Frontends must handle `two_factor_required: true` by asking for the code and calling `POST /api/login/two-factor` (see [Two-factor login](#two-factor-login)). Set `authentication.two_factor.enabled` to `false` to keep the old behaviour.

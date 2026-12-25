@@ -3,6 +3,14 @@
 namespace ElgiborSolution\Authentication\Providers;
 
 use ElgiborSolution\Authentication\Console\InstallCommand;
+use ElgiborSolution\Authentication\Console\SyncPermissionsCommand;
+use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
+use ElgiborSolution\Authentication\Models\Permission;
+use ElgiborSolution\Authentication\TwoFactor\Laravel2FAProvider;
+use ESolution\Laravel2FA\Services\TwoFAService;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passport\Passport;
@@ -19,6 +27,11 @@ class AuthenticationServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(
             __DIR__.'/../../config/authentication.php', 'authentication'
         );
+
+        // Default second factor when laravel-2fa is installed; apps may bind their own.
+        if (class_exists(TwoFAService::class)) {
+            $this->app->bindIf(TwoFactorProvider::class, fn ($app) => new Laravel2FAProvider($app->make(TwoFAService::class)));
+        }
     }
 
     /**
@@ -28,6 +41,12 @@ class AuthenticationServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        $this->registerGates();
+
+        // Code guesses per challenge and IP, independent of the login limit.
+        RateLimiter::for('authentication-two-factor', fn ($request) => Limit::perMinute(10)
+            ->by(hash('sha256', (string) $request->input('challenge')).'|'.$request->ip()));
+
         $this->registerRoutes();
         $this->registerPublishing();
         $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
@@ -48,8 +67,29 @@ class AuthenticationServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 InstallCommand::class,
+                SyncPermissionsCommand::class,
             ]);
         }
+    }
+
+    /**
+     * Resolve every Module.Resource.Action ability through the user's role
+     * permissions. Returns null (no opinion) otherwise, so Gates/policies
+     * defined by the app still apply.
+     *
+     * @return void
+     */
+    protected function registerGates()
+    {
+        Gate::before(function ($user, string $ability) {
+            if (Permission::isValidName($ability)
+                && method_exists($user, 'hasPermissionTo')
+                && $user->hasPermissionTo($ability)) {
+                return true;
+            }
+
+            return null;
+        });
     }
 
     /**

@@ -45,6 +45,43 @@ return [
     |
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Login Rate Limit
+    |--------------------------------------------------------------------------
+    |
+    | Laravel "throttle" middleware parameters applied to POST /api/login,
+    | as "maxAttempts,decayMinutes". Set to null to disable (not recommended).
+    |
+    */
+
+    'login_throttle' => '5,1',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Permissions (Module.Resource.Action)
+    |--------------------------------------------------------------------------
+    |
+    | Permission names are three PascalCase segments: Module.Resource.Action,
+    | e.g. System.Users.Edit. Any Gate ability in that format is resolved by
+    | this package: `can:Inventory.Items.Create`, `Gate::allows(...)` and
+    | `@can(...)` pass when the user's active role holds an active permission
+    | with exactly that name. Other packages rely on this, so they only need
+    | the permission rows: `php artisan authentication:sync-permissions`.
+    |
+    | Below: the names guarding this package's own admin routes.
+    |
+    */
+
+    'permissions' => [
+        'users_reset_password' => 'System.Users.ResetPassword',
+        'users_view' => 'System.Users.View',
+        'roles_create' => 'System.Roles.Create',
+        'roles_edit' => 'System.Roles.Edit',
+        'roles_delete' => 'System.Roles.Delete',
+        'permissions_edit' => 'System.Permissions.Edit',
+    ],
+
     'login_fields' => ['email'],
 
     /*
@@ -105,6 +142,32 @@ return [
         'include_tenants_on_login' => true,
         'include_tenant_in_response' => true,
         'tenant_relation' => 'tenants',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Two-Factor Login
+    |--------------------------------------------------------------------------
+    |
+    | When a user has 2FA enabled, POST /api/login returns a short-lived
+    | challenge instead of a token: { two_factor_required, challenge,
+    | expires_in, method }. The client then POSTs { challenge, code } to `path`
+    | to receive the token.
+    |
+    |   enabled       : 'auto' (on when a TwoFactorProvider is bound, which
+    |                   happens automatically when elgibor-solution/laravel-2fa
+    |                   is installed), true, or false
+    |   challenge_ttl : seconds a challenge stays valid
+    |   max_attempts  : wrong codes allowed before the challenge is discarded
+    |   path          : URI of the verification route (throttled by login_throttle)
+    |
+    */
+
+    'two_factor' => [
+        'enabled' => 'auto',
+        'challenge_ttl' => 300,
+        'max_attempts' => 5,
+        'path' => 'api/login/two-factor',
     ],
 
 ];

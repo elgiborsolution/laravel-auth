@@ -22,11 +22,13 @@ trait HasCustomRole
      */
     public function hasPermissionTo(string $permission): bool
     {
-        if (!$this->role) {
+        // Inactive roles and inactive permissions (status 9) grant nothing.
+        if (!$this->role || $this->role->is_active === false) {
             return false;
         }
 
-        return $this->role->permissions->contains('name', $permission);
+        return $this->role->permissions
+            ->contains(fn ($p) => $p->name === $permission && (int) $p->status === 1);
     }
 
     /**

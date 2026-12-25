@@ -7,6 +7,16 @@ use Illuminate\Database\Eloquent\Model;
 class Permission extends Model
 {
     /**
+     * Module.Resource.Action, each segment PascalCase (e.g. System.Users.Edit).
+     */
+    public const NAME_PATTERN = '/^[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*$/';
+
+    public static function isValidName(string $name): bool
+    {
+        return preg_match(self::NAME_PATTERN, $name) === 1;
+    }
+
+    /**
      * The table associated with the model.
      *
      * @var string

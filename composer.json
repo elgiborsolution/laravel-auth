@@ -25,5 +25,26 @@
                 "ElgiborSolution\\Authentication\\Providers\\AuthenticationServiceProvider"
             ]
         }
+    },
+    "require-dev": {
+        "orchestra/testbench": "^10.0|^11.0",
+        "phpunit/phpunit": "^11.0|^12.0",
+        "elgibor-solution/laravel-2fa": "dev-main"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "ElgiborSolution\\Authentication\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "repositories": [{
+        "name": "laravel-2fa",
+        "type": "vcs",
+        "url": "https://github.com/elgiborsolution/laravel-2fa"
+    }],
+    "suggest": {
+        "elgibor-solution/laravel-2fa": "Default second factor for two-factor login"
     }
 }
