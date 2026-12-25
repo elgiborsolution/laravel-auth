@@ -59,21 +59,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Admin Permissions
+    | Permissions (Module.Resource.Action)
     |--------------------------------------------------------------------------
     |
-    | Permission names (permissions.name) a user's role must hold to call the
-    | admin routes. They back the Gate abilities "authentication.manage-users"
-    | (reset another user's password, read password status) and
-    | "authentication.manage-roles" (create/update/delete roles, change role
-    | status, toggle permissions). Redefine those Gate abilities in your app
-    | to use your own authorization logic instead.
+    | Permission names are three PascalCase segments: Module.Resource.Action,
+    | e.g. System.Users.Edit. Any Gate ability in that format is resolved by
+    | this package: `can:Inventory.Items.Create`, `Gate::allows(...)` and
+    | `@can(...)` pass when the user's active role holds an active permission
+    | with exactly that name. Other packages rely on this, so they only need
+    | the permission rows: `php artisan authentication:sync-permissions`.
+    |
+    | Below: the names guarding this package's own admin routes.
     |
     */
 
     'permissions' => [
-        'manage_users' => 'users.manage',
-        'manage_roles' => 'roles.manage',
+        'users_reset_password' => 'System.Users.ResetPassword',
+        'users_view' => 'System.Users.View',
+        'roles_create' => 'System.Roles.Create',
+        'roles_edit' => 'System.Roles.Edit',
+        'roles_delete' => 'System.Roles.Delete',
+        'permissions_edit' => 'System.Permissions.Edit',
     ],
 
     'login_fields' => ['email'],

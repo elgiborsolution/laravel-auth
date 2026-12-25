@@ -28,16 +28,15 @@ Route::middleware('auth:api')->group(function () {
     Route::apiResource('api/roles', RoleController::class)->only(['index', 'show']);
     Route::apiResource('api/permissions', PermissionController::class)->only(['index']);
 
-    // User administration
-    Route::middleware('can:authentication.manage-users')->group(function () {
-        Route::post('api/user/{uuid}/reset-password', [AuthController::class, 'resetOtherUserPassword']);
-        Route::get('api/user/password-status/{uuid}', [UserController::class, 'passwordStatus']);
-    });
+    // Administration: each route needs the configured Module.Resource.Action permission
+    $can = fn (string $key) => 'can:'.config('authentication.permissions.'.$key);
 
-    // Role & permission administration
-    Route::middleware('can:authentication.manage-roles')->group(function () {
-        Route::apiResource('api/roles', RoleController::class)->only(['store', 'update', 'destroy']);
-        Route::put('api/roles/status/{id}', [RoleController::class, 'status']);
-        Route::patch('api/permissions/{id}/toggle-status', [PermissionController::class, 'toggleStatus']);
-    });
+    Route::post('api/user/{uuid}/reset-password', [AuthController::class, 'resetOtherUserPassword'])->middleware($can('users_reset_password'));
+    Route::get('api/user/password-status/{uuid}', [UserController::class, 'passwordStatus'])->middleware($can('users_view'));
+
+    Route::post('api/roles', [RoleController::class, 'store'])->middleware($can('roles_create'));
+    Route::match(['put', 'patch'], 'api/roles/{role}', [RoleController::class, 'update'])->middleware($can('roles_edit'));
+    Route::put('api/roles/status/{id}', [RoleController::class, 'status'])->middleware($can('roles_edit'));
+    Route::delete('api/roles/{role}', [RoleController::class, 'destroy'])->middleware($can('roles_delete'));
+    Route::patch('api/permissions/{id}/toggle-status', [PermissionController::class, 'toggleStatus'])->middleware($can('permissions_edit'));
 });

@@ -275,54 +275,69 @@ These routes require the `auth:api` middleware and are prefixed with `/api/auth`
 | **POST** | `/api/auth/logout` | Revoke the current access token | — *(Requires Authorization Header)* |
 
 ### Authorization Admin Routes
-All routes require the `auth:api` middleware. Routes marked with an ability also
-require that Gate ability (see [Securing Admin Routes](#securing-admin-routes)); without it they return `403`.
+All routes require the `auth:api` middleware. Routes marked with a permission also
+require it (see [Permissions](#permissions)); without it they return `403`.
 
 | Method | Endpoint | Description | Ability |
 | :--- | :--- | :--- | :--- |
 | **GET** | `/roles` | List all roles (paginated and cached) | — |
-| **POST** | `/roles` | Create a new role with specific permissions | `authentication.manage-roles` |
+| **POST** | `/roles` | Create a new role with specific permissions | `System.Roles.Create` |
 | **GET** | `/roles/{id}` | Show specific role details | — |
-| **PUT** | `/roles/{id}` | Update an existing role | `authentication.manage-roles` |
-| **DELETE** | `/roles/{id}` | Delete a role (if not protected) | `authentication.manage-roles` |
-| **PUT** | `/roles/status/{id}` | Change role status | `authentication.manage-roles` |
+| **PUT** | `/roles/{id}` | Update an existing role | `System.Roles.Edit` |
+| **DELETE** | `/roles/{id}` | Delete a role (if not protected) | `System.Roles.Delete` |
+| **PUT** | `/roles/status/{id}` | Change role status | `System.Roles.Edit` |
 | **GET** | `/permissions` | List all available permissions | — |
-| **PATCH** | `/permissions/{id}/toggle-status` | Toggle permission status (Active 1 / Inactive 9) | `authentication.manage-roles` |
-| **POST** | `/user/{uuid}/reset-password` | Set another user's password | `authentication.manage-users` |
-| **GET** | `/user/password-status/{uuid}` | Read another user's password status | `authentication.manage-users` |
+| **PATCH** | `/permissions/{id}/toggle-status` | Toggle permission status (Active 1 / Inactive 9) | `System.Permissions.Edit` |
+| **POST** | `/user/{uuid}/reset-password` | Set another user's password | `System.Users.ResetPassword` |
+| **GET** | `/user/password-status/{uuid}` | Read another user's password status | `System.Users.View` |
 
 `POST /reset-password` (change your own password) now requires `current_password`
 in addition to `password` and `password_confirmation`.
 
-### Securing Admin Routes
+### Permissions
 
-Admin routes are denied by default. Access is granted through two Gate abilities,
-which by default pass when the user's role holds the permission named in config:
+Permission names have **three PascalCase segments: `Module.Resource.Action`**, for example
+`System.Users.Edit`, `Inventory.Items.Create`, `Accounting.Journals.Post`.
 
-```php
-// config/authentication.php
-'permissions' => [
-    'manage_users' => 'users.manage',   // authentication.manage-users
-    'manage_roles' => 'roles.manage',   // authentication.manage-roles
-],
+This package resolves **every** ability in that format: `can:Inventory.Items.Create` route
+middleware, `Gate::allows('Inventory.Items.Create')`, `$user->can(...)` and `@can(...)` pass
+when the user's active role holds an active permission with exactly that name. Other
+Elgibor packages use the same format, so installing laravel-auth is all they need.
+Abilities in other formats are left to your own Gates and policies.
+
+This package's admin routes use (names configurable in `config/authentication.php` → `permissions`):
+
+| Permission | Allows |
+| :--- | :--- |
+| `System.Users.ResetPassword` | Set another user's password |
+| `System.Users.View` | Read another user's password status |
+| `System.Roles.Create` / `Edit` / `Delete` | Manage roles (Edit also covers role status) |
+| `System.Permissions.Edit` | Toggle a permission active/inactive |
+
+Create the permission rows (this package's, plus any names you pass), then attach them to roles:
+
+```bash
+php artisan authentication:sync-permissions
+php artisan authentication:sync-permissions Inventory.Items.Create Inventory.Items.Edit
 ```
 
-Create those rows in `permissions` and attach them to your admin role. To use your
-own logic instead, redefine the abilities in your app's `AuthServiceProvider` / `AppServiceProvider::boot()`:
+To grant an ability by other means, define a Gate with the same name in your app:
 
 ```php
-Gate::define('authentication.manage-users', fn ($user) => $user->is_super_admin);
+Gate::define('System.Users.ResetPassword', fn ($user) => $user->is_super_admin);
 ```
 
 Only **active** roles and permissions count: setting a role inactive or a permission to status `9` revokes the access it grants.
 
-Treat both abilities as superuser-level: `roles.manage` can attach any permission (including `users.manage`) to a role, and `users.manage` can reset any user's password.
+Treat `System.Roles.Edit` / `System.Roles.Create` and `System.Users.ResetPassword` as superuser-level: the first two can attach any permission to a role, the last can reset any user's password.
 
 `POST /api/login` is rate limited by `login_throttle` (default `5,1`: 5 attempts per minute per IP, successful ones included). Behind a load balancer or reverse proxy, configure Laravel's trusted proxies, or every user shares the proxy's IP and its limit.
 
 #### Upgrading from v1.x
 
-Before this change every logged-in user could reset any user's password and edit
-roles/permissions. After upgrading, grant `users.manage` / `roles.manage` to your
-admin role (or redefine the Gates) or the admin screens will get `403`, and update
-"change password" forms to send `current_password`.
+Before v2 every logged-in user could reset any user's password and edit roles/permissions.
+After upgrading:
+
+1. Run `php artisan authentication:sync-permissions` and attach the `System.*` permissions above to your admin role, or the admin screens get `403`.
+2. Rename existing permissions to `Module.Resource.Action` if you want them to work with `can:` / `@can` (old names keep working with `hasPermissionTo()`).
+3. Update "change password" forms to send `current_password`.

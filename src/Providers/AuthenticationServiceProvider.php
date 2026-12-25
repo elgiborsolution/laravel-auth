@@ -3,6 +3,8 @@
 namespace ElgiborSolution\Authentication\Providers;
 
 use ElgiborSolution\Authentication\Console\InstallCommand;
+use ElgiborSolution\Authentication\Console\SyncPermissionsCommand;
+use ElgiborSolution\Authentication\Models\Permission;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -50,27 +52,29 @@ class AuthenticationServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 InstallCommand::class,
+                SyncPermissionsCommand::class,
             ]);
         }
     }
 
     /**
-     * Admin abilities used by the package routes. Deny unless the user's role
-     * holds the configured permission. Apps may redefine these abilities.
+     * Resolve every Module.Resource.Action ability through the user's role
+     * permissions. Returns null (no opinion) otherwise, so Gates/policies
+     * defined by the app still apply.
      *
      * @return void
      */
     protected function registerGates()
     {
-        foreach (['manage-users' => 'manage_users', 'manage-roles' => 'manage_roles'] as $ability => $key) {
-            Gate::define('authentication.'.$ability, function ($user) use ($key) {
-                $permission = config('authentication.permissions.'.$key);
+        Gate::before(function ($user, string $ability) {
+            if (Permission::isValidName($ability)
+                && method_exists($user, 'hasPermissionTo')
+                && $user->hasPermissionTo($ability)) {
+                return true;
+            }
 
-                return is_string($permission) && $permission !== ''
-                    && method_exists($user, 'hasPermissionTo')
-                    && $user->hasPermissionTo($permission);
-            });
-        }
+            return null;
+        });
     }
 
     /**

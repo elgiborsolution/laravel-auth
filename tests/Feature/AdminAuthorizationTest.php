@@ -42,7 +42,7 @@ class AdminAuthorizationTest extends TestCase
     {
         $victim = $this->user();
 
-        $this->actingAs($this->user(['users.manage']), 'api')
+        $this->actingAs($this->user(['System.Users.ResetPassword']), 'api')
             ->postJson("api/user/{$victim->uuid}/reset-password", ['password' => 'newpass123', 'password_confirmation' => 'newpass123'])
             ->assertOk();
 
@@ -72,25 +72,52 @@ class AdminAuthorizationTest extends TestCase
         $victim = $this->user();
         $body = ['password' => 'hacked123', 'password_confirmation' => 'hacked123'];
 
-        $admin = $this->user(['users.manage']);
+        $admin = $this->user(['System.Users.ResetPassword']);
         $admin->role->update(['is_active' => false]);
         $this->actingAs($admin, 'api')->postJson("api/user/{$victim->uuid}/reset-password", $body)->assertForbidden();
 
-        $admin2 = $this->user(['users.manage']);
-        Permission::where('name', 'users.manage')->update(['status' => 9]);
+        $admin2 = $this->user(['System.Users.ResetPassword']);
+        Permission::where('name', 'System.Users.ResetPassword')->update(['status' => 9]);
         $this->actingAs($admin2, 'api')->postJson("api/user/{$victim->uuid}/reset-password", $body)->assertForbidden();
+    }
+
+    public function test_permissions_are_granular(): void
+    {
+        $creator = $this->user(['System.Roles.Create']);
+
+        $this->actingAs($creator, 'api')->deleteJson("api/roles/{$creator->roles_id}")->assertForbidden();
+        $this->actingAs($creator, 'api')->getJson('api/user/password-status/'.$creator->uuid)->assertForbidden();
+    }
+
+    public function test_any_three_segment_ability_resolves_through_roles(): void
+    {
+        $user = $this->user(['Inventory.Items.Create']);
+
+        $this->assertTrue($user->can('Inventory.Items.Create'));
+        $this->assertFalse($user->can('Inventory.Items.Delete'));
+        $this->assertFalse($this->user()->can('Inventory.Items.Create'));
+    }
+
+    public function test_sync_permissions_command(): void
+    {
+        $this->artisan('authentication:sync-permissions', ['names' => ['Inventory.Items.Create']])->assertSuccessful();
+        $this->assertTrue(Permission::where('name', 'System.Users.ResetPassword')->exists());
+        $this->assertTrue(Permission::where('name', 'Inventory.Items.Create')->exists());
+
+        $this->artisan('authentication:sync-permissions', ['names' => ['items.create']])->assertFailed();
+        $this->assertFalse(Permission::where('name', 'items.create')->exists());
     }
 
     public function test_role_admin_can_create_role(): void
     {
-        $this->actingAs($this->user(['roles.manage']), 'api')
+        $this->actingAs($this->user(['System.Roles.Create']), 'api')
             ->postJson('api/roles', ['role_name' => 'Manager', 'login_destination' => '/'])
             ->assertSuccessful();
     }
 
-    public function test_app_can_redefine_gate(): void
+    public function test_app_can_grant_through_own_gate(): void
     {
-        \Illuminate\Support\Facades\Gate::define('authentication.manage-roles', fn () => true);
+        \Illuminate\Support\Facades\Gate::define('System.Roles.Create', fn () => true);
 
         $this->actingAs($this->user(), 'api')
             ->postJson('api/roles', ['role_name' => 'ViaGate', 'login_destination' => '/'])
