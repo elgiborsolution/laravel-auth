@@ -2,7 +2,7 @@
 
 All notable changes to this package are documented here ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org/)).
 
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-25
 
 ### Security
 - Admin routes (reset another user's password, password status, role create/edit/delete/status, permission toggle) now require permissions; previously any authenticated user could call them.
