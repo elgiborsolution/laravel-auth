@@ -55,10 +55,6 @@
             "name": "laravel-2fa",
             "type": "vcs",
             "url": "https://github.com/elgiborsolution/laravel-2fa"
-        },
-        {
-            "type": "vcs",
-            "url": "https://github.com/elgiborsolution/laravel-support"
         }
     ],
     "suggest": {
