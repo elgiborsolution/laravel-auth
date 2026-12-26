@@ -2,6 +2,16 @@
 
 All notable changes to this package are documented here ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org/)).
 
+## [2.2.0] - 2026-12-26
+
+### Added
+- `docs/openapi.json`: OpenAPI 3.1 spec of every package route (request/response schemas, bearer auth, required permission in `x-permission`), generated with dedoc/scramble (dev-only, pinned `0.13.55`) via `tools/openapi.php`. The tenant-login route is included although it is only registered when `two_step_login.enabled` is true.
+- `composer openapi` (regenerate) and `composer openapi:check` (fails on drift; runs in CI on PHP 8.4 / Laravel 13).
+- Scramble `#[BodyParameter]` / `#[Response]` attributes and PHPDoc on `AuthController::login`, `twoFactorLogin`, `tenantLogin` and `RoleController::status` to document dynamic login fields and response bodies. Attributes are inert at runtime (no behaviour change; scramble is not required in apps).
+
+### Removed
+- `Elgibor_Authentication.postman_collection.json`, superseded by `docs/openapi.json`.
+
 ## [2.1.1] - 2026-12-26
 
 ### Deprecated

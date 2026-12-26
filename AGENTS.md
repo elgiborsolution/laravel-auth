@@ -85,10 +85,12 @@ Packages integrate by exposing `'permissions' => ['key' => 'Module.Resource.Acti
 - Never `Cache::flush()`; invalidate via `AuthCache::invalidate()`.
 - `sync-permissions` is additive and idempotent: it never edits or deletes existing permissions.
 - Released migrations are immutable: schema changes go in a new migration with rerun-safe guards (`Schema::hasTable` / `hasColumn`, as the existing migrations do).
+- Full spec: `docs/openapi.json` (OpenAPI 3.1, request/response schemas, `x-permission`; includes the tenant-login route regardless of `two_step_login.enabled`).
 - Admin route abilities come from `authentication.permissions` (configurable), not hard-coded strings.
 
 ## Working on this repo
 
 - `composer install`, `composer test` (PHPUnit + Orchestra Testbench, tests in `tests/Feature`, base `tests/TestCase.php`), `composer validate --strict`, `composer audit`.
+- `composer openapi` regenerates `docs/openapi.json` (dedoc/scramble via Testbench, `tools/openapi.php`); `composer openapi:check` fails if it is stale (CI, PHP 8.4/Laravel 13 cell). Rerun after changing routes, controllers, validation rules or models.
 - CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12 (testbench ^10) and PHP 8.4 / Laravel 13 (testbench ^11).
 - CHANGELOG.md (Keep a Changelog) entry per change; SemVer; tags use prefix `v` (e.g. `v2.1.0`). New config key/command/option = minor, docs-only = patch, breaking = major.
