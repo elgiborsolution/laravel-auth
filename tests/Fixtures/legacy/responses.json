@@ -1,0 +1,202 @@
+{
+    "me_401": {
+        "status": 401,
+        "body": "{\"message\":\"Unauthenticated.\"}"
+    },
+    "roles_index_401": {
+        "status": 401,
+        "body": "{\"message\":\"Unauthenticated.\"}"
+    },
+    "login_422_validation": {
+        "status": 422,
+        "body": "{\"status\":422,\"message\":\"Validation Error\",\"errors\":{\"password\":[\"The password field is required.\"],\"email\":[\"The email field must be a valid email address.\"]},\"data\":null}"
+    },
+    "login_401_invalid": {
+        "status": 401,
+        "body": "{\"status\":401,\"message\":\"Unauthorized\",\"errors\":{\"auth\":[\"Invalid credentials\"]},\"data\":null}"
+    },
+    "login_200": {
+        "status": 200,
+        "body": "{\"token\":\"test-token-1\",\"data\":{\"user\":{\"name\":\"admin\",\"email\":\"admin@example.com\",\"email_verified_at\":null,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"roles_id\":1,\"phone_number\":null,\"uuid\":\"00000000-0000-4000-8000-000000000001\",\"last_login_at\":\"2026-12-01T10:00:00.000000Z\",\"password_changed_at\":null},\"tenants\":[{\"id\":\"00000000-0000-4000-8000-000000000008\",\"name\":\"Branch A\",\"pivot\":{\"user_id\":1,\"tenant_id\":\"00000000-0000-4000-8000-000000000008\"}}]}}"
+    },
+    "login_200_no_tenants": {
+        "status": 200,
+        "body": "{\"token\":\"test-token-2\",\"data\":{\"user\":{\"name\":\"staff\",\"email\":\"staff@example.com\",\"email_verified_at\":null,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"roles_id\":2,\"phone_number\":null,\"uuid\":\"00000000-0000-4000-8000-000000000002\",\"last_login_at\":\"2026-12-01T10:00:00.000000Z\",\"password_changed_at\":null},\"tenants\":[]}}"
+    },
+    "login_401_interrupted": {
+        "status": 401,
+        "body": "{\"status\":401,\"message\":\"Unauthorized\",\"errors\":{\"auth\":[\"Account blocked\"]},\"data\":null}"
+    },
+    "login_500_listener_exception": {
+        "status": 500,
+        "body": "{\n    \"message\": \"Server Error\"\n}"
+    },
+    "login_422_identifier_missing": {
+        "status": 422,
+        "body": "{\"status\":422,\"message\":\"Validation Error\",\"errors\":{\"email\\/username\":[\"One of email, username is required.\"]},\"data\":null}"
+    },
+    "login_200_challenge_totp": {
+        "status": 200,
+        "body": "{\"two_factor_required\":true,\"challenge\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc13\",\"expires_in\":300,\"method\":\"totp\"}"
+    },
+    "login_200_challenge_channel": {
+        "status": 200,
+        "body": "{\"two_factor_required\":true,\"challenge\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc16\",\"expires_in\":300,\"method\":\"self\",\"channel\":\"email\"}"
+    },
+    "login_429_send_failed": {
+        "status": 429,
+        "body": "{\"status\":429,\"message\":\"Too Many Requests\",\"errors\":{\"two_factor\":[\"Could not send the verification code. Please try again shortly.\"]},\"data\":null}"
+    },
+    "two_factor_422": {
+        "status": 422,
+        "body": "{\"status\":422,\"message\":\"Validation Error\",\"errors\":{\"challenge\":[\"The challenge field is required.\"],\"code\":[\"The code field is required.\"]},\"data\":null}"
+    },
+    "two_factor_401": {
+        "status": 401,
+        "body": "{\"status\":401,\"message\":\"Unauthorized\",\"errors\":{\"code\":[\"Invalid or expired verification code.\"]},\"data\":null}"
+    },
+    "two_factor_200": {
+        "status": 200,
+        "body": "{\"token\":\"test-token-3\",\"data\":{\"user\":{\"name\":\"totp\",\"email\":\"totp@example.com\",\"email_verified_at\":null,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"roles_id\":null,\"phone_number\":null,\"uuid\":\"00000000-0000-4000-8000-000000000005\",\"last_login_at\":\"2026-12-01T10:00:00.000000Z\",\"password_changed_at\":null},\"tenants\":[]}}"
+    },
+    "tenant_login_403_central_required": {
+        "status": 403,
+        "body": "{\"status\":403,\"message\":\"Forbidden\",\"errors\":{\"token\":[\"A central token is required. Please complete step 1 login first.\"]},\"data\":null}"
+    },
+    "tenant_login_422": {
+        "status": 422,
+        "body": "{\"status\":422,\"message\":\"Validation Error\",\"errors\":{\"tenant_id\":[\"The tenant id field must be a valid UUID.\"]},\"data\":null}"
+    },
+    "tenant_login_403_no_access": {
+        "status": 403,
+        "body": "{\"status\":403,\"message\":\"Forbidden\",\"errors\":{\"tenant_id\":[\"You do not have access to this tenant.\"]},\"data\":null}"
+    },
+    "tenant_login_200": {
+        "status": 200,
+        "body": "{\"token\":\"test-token-4\",\"data\":{\"tenant\":{\"id\":\"00000000-0000-4000-8000-000000000008\",\"name\":\"Branch A\",\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"pivot\":{\"user_id\":1,\"tenant_id\":\"00000000-0000-4000-8000-000000000008\"}}}}"
+    },
+    "tenant_login_500_misconfigured": {
+        "status": 500,
+        "body": "{\"status\":500,\"message\":\"Configuration Error\",\"errors\":{\"configuration\":[\"Relation 'missingRelation' not found on User model. Check 'two_step_login.tenant_relation' config.\"]},\"data\":null}"
+    },
+    "me_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"User information retrieved successfully\",\"data\":{\"name\":\"admin\",\"email\":\"admin@example.com\",\"uuid\":\"00000000-0000-4000-8000-000000000001\",\"roles_id\":1,\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"id\":1,\"role\":{\"id\":1,\"role_name\":\"Admin\",\"role_description\":\"All\",\"default\":false,\"can_delete\":false,\"login_destination\":\"\\/\",\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"is_active\":true},\"permissions\":[\"System.Users.ResetPassword\",\"System.Roles.Create\",\"System.Roles.Edit\",\"System.Roles.Delete\",\"System.Permissions.Edit\",\"System.Users.View\"]}}"
+    },
+    "reset_password_422_validation": {
+        "status": 422,
+        "body": "{\"status\":422,\"message\":\"The current password field is required.\",\"errors\":{\"current_password\":[\"The current password field is required.\"],\"password\":[\"The password field is required.\"]},\"data\":null}"
+    },
+    "reset_password_422_wrong_current": {
+        "status": 422,
+        "body": "{\"status\":422,\"message\":\"The current password is incorrect.\",\"errors\":{\"current_password\":[\"The current password is incorrect.\"]},\"data\":null}"
+    },
+    "reset_password_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Password reset successfully\",\"data\":null}"
+    },
+    "reset_other_403": {
+        "status": 403,
+        "body": "{\n    \"message\": \"This action is unauthorized.\"\n}"
+    },
+    "reset_other_422": {
+        "status": 422,
+        "body": "{\"status\":422,\"message\":\"The password field is required.\",\"errors\":{\"password\":[\"The password field is required.\"]},\"data\":null}"
+    },
+    "reset_other_404": {
+        "status": 404,
+        "body": "{\"status\":404,\"message\":\"User Not Found\",\"errors\":{\"user\":[\"User not found\"]},\"data\":null}"
+    },
+    "reset_other_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Password reset successfully\",\"data\":null}"
+    },
+    "password_status_404": {
+        "status": 404,
+        "body": "{\"status\":404,\"message\":\"User Not Found\",\"errors\":{\"user\":[\"User not found\"]},\"data\":null}"
+    },
+    "password_status_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Password status retrieved successfully\",\"data\":{\"password_changed\":true,\"password_changed_at\":\"2026-12-01 10:00:00\"}}"
+    },
+    "roles_index_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Roles retrieved successfully\",\"data\":[{\"id\":1,\"role_name\":\"Admin\",\"role_description\":\"All\",\"default\":false,\"can_delete\":false,\"login_destination\":\"\\/\",\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"is_active\":true,\"user_count\":1,\"permissions\":[{\"id\":2,\"name\":\"System.Users.ResetPassword\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":2}},{\"id\":3,\"name\":\"System.Roles.Create\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":3}},{\"id\":4,\"name\":\"System.Roles.Edit\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":4}},{\"id\":5,\"name\":\"System.Roles.Delete\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":5}},{\"id\":6,\"name\":\"System.Permissions.Edit\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":6}},{\"id\":1,\"name\":\"System.Users.View\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":1}}]},{\"id\":2,\"role_name\":\"Staff\",\"role_description\":null,\"default\":false,\"can_delete\":true,\"login_destination\":\"\\/\",\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"is_active\":true,\"user_count\":1,\"permissions\":[]}]}"
+    },
+    "roles_index_200_paginated": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Roles retrieved successfully\",\"data\":{\"current_page\":1,\"data\":[{\"id\":1,\"role_name\":\"Admin\",\"role_description\":\"All\",\"default\":false,\"can_delete\":false,\"login_destination\":\"\\/\",\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"is_active\":true,\"user_count\":1,\"permissions\":[{\"id\":2,\"name\":\"System.Users.ResetPassword\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":2}},{\"id\":3,\"name\":\"System.Roles.Create\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":3}},{\"id\":4,\"name\":\"System.Roles.Edit\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":4}},{\"id\":5,\"name\":\"System.Roles.Delete\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":5}},{\"id\":6,\"name\":\"System.Permissions.Edit\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":6}},{\"id\":1,\"name\":\"System.Users.View\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":1}}]}],\"first_page_url\":\"http:\\/\\/localhost\\/api\\/roles?page=1\",\"from\":1,\"last_page\":2,\"last_page_url\":\"http:\\/\\/localhost\\/api\\/roles?page=2\",\"links\":[{\"url\":null,\"label\":\"&laquo; Previous\",\"page\":null,\"active\":false},{\"url\":\"http:\\/\\/localhost\\/api\\/roles?page=1\",\"label\":\"1\",\"page\":1,\"active\":true},{\"url\":\"http:\\/\\/localhost\\/api\\/roles?page=2\",\"label\":\"2\",\"page\":2,\"active\":false},{\"url\":\"http:\\/\\/localhost\\/api\\/roles?page=2\",\"label\":\"Next &raquo;\",\"page\":2,\"active\":false}],\"next_page_url\":\"http:\\/\\/localhost\\/api\\/roles?page=2\",\"path\":\"http:\\/\\/localhost\\/api\\/roles\",\"per_page\":1,\"prev_page_url\":null,\"to\":1,\"total\":2}}"
+    },
+    "roles_show_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Role retrieved successfully\",\"data\":{\"id\":1,\"role_name\":\"Admin\",\"role_description\":\"All\",\"default\":false,\"can_delete\":false,\"login_destination\":\"\\/\",\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"is_active\":true,\"user_count\":1,\"permissions\":[{\"id\":2,\"name\":\"System.Users.ResetPassword\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":2}},{\"id\":3,\"name\":\"System.Roles.Create\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":3}},{\"id\":4,\"name\":\"System.Roles.Edit\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":4}},{\"id\":5,\"name\":\"System.Roles.Delete\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":5}},{\"id\":6,\"name\":\"System.Permissions.Edit\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":6}},{\"id\":1,\"name\":\"System.Users.View\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":1,\"permissions_id\":1}}]}}"
+    },
+    "roles_show_404": {
+        "status": 404,
+        "body": "{\"status\":404,\"message\":null,\"errors\":\"Role not found\",\"data\":null}"
+    },
+    "roles_store_403": {
+        "status": 403,
+        "body": "{\n    \"message\": \"This action is unauthorized.\"\n}"
+    },
+    "roles_store_422": {
+        "status": 422,
+        "body": "{\"message\":\"The role name field is required.\",\"errors\":{\"role_name\":[\"The role name field is required.\"]}}"
+    },
+    "roles_store_201": {
+        "status": 201,
+        "body": "{\"status\":201,\"message\":\"Role created successfully\",\"data\":{\"role_name\":\"Auditor\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"id\":3,\"user_count\":0,\"permissions\":[{\"id\":1,\"name\":\"System.Users.View\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":3,\"permissions_id\":1}}]}}"
+    },
+    "roles_update_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Role updated successfully\",\"data\":{\"id\":3,\"role_name\":\"Auditor\",\"role_description\":\"Reads\",\"default\":false,\"can_delete\":true,\"login_destination\":\"\\/\",\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"is_active\":true,\"user_count\":0,\"permissions\":[{\"id\":1,\"name\":\"System.Users.View\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":3,\"permissions_id\":1}}]}}"
+    },
+    "roles_update_404": {
+        "status": 404,
+        "body": "{\"status\":404,\"message\":null,\"errors\":\"Role not found\",\"data\":null}"
+    },
+    "roles_update_422": {
+        "status": 422,
+        "body": "{\"message\":\"The selected context is invalid.\",\"errors\":{\"context\":[\"The selected context is invalid.\"]}}"
+    },
+    "roles_status_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Role status updated successfully\",\"data\":{\"id\":3,\"role_name\":\"Auditor\",\"role_description\":\"Reads\",\"default\":false,\"can_delete\":true,\"login_destination\":\"\\/\",\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"is_active\":false,\"user_count\":0,\"permissions\":[{\"id\":1,\"name\":\"System.Users.View\",\"description\":null,\"status\":1,\"pivot\":{\"roles_id\":3,\"permissions_id\":1}}]}}"
+    },
+    "roles_status_404": {
+        "status": 404,
+        "body": "{\"status\":404,\"message\":null,\"errors\":\"Role not found\",\"data\":null}"
+    },
+    "roles_destroy_403_protected": {
+        "status": 403,
+        "body": "{\"status\":403,\"message\":null,\"errors\":\"This role is protected and cannot be deleted\",\"data\":null}"
+    },
+    "roles_destroy_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Role deleted successfully\",\"data\":null}"
+    },
+    "roles_destroy_404": {
+        "status": 404,
+        "body": "{\"status\":404,\"message\":null,\"errors\":\"Role not found\",\"data\":null}"
+    },
+    "permissions_index_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Permissions retrieved successfully\",\"data\":[{\"id\":1,\"name\":\"System.Users.View\",\"description\":null,\"status\":1,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"access_type\":\"all\"},{\"id\":2,\"name\":\"System.Users.ResetPassword\",\"description\":null,\"status\":1,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"access_type\":\"all\"},{\"id\":3,\"name\":\"System.Roles.Create\",\"description\":null,\"status\":1,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"access_type\":\"all\"},{\"id\":4,\"name\":\"System.Roles.Edit\",\"description\":null,\"status\":1,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"access_type\":\"all\"},{\"id\":5,\"name\":\"System.Roles.Delete\",\"description\":null,\"status\":1,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"access_type\":\"all\"},{\"id\":6,\"name\":\"System.Permissions.Edit\",\"description\":null,\"status\":1,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"access_type\":\"all\"}]}"
+    },
+    "permissions_index_200_paginated": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Permissions retrieved successfully\",\"data\":{\"current_page\":2,\"data\":[{\"id\":3,\"name\":\"System.Roles.Create\",\"description\":null,\"status\":1,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"access_type\":\"all\"},{\"id\":4,\"name\":\"System.Roles.Edit\",\"description\":null,\"status\":1,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"access_type\":\"all\"}],\"first_page_url\":\"http:\\/\\/localhost\\/api\\/permissions?page=1\",\"from\":3,\"last_page\":3,\"last_page_url\":\"http:\\/\\/localhost\\/api\\/permissions?page=3\",\"links\":[{\"url\":\"http:\\/\\/localhost\\/api\\/permissions?page=1\",\"label\":\"&laquo; Previous\",\"page\":1,\"active\":false},{\"url\":\"http:\\/\\/localhost\\/api\\/permissions?page=1\",\"label\":\"1\",\"page\":1,\"active\":false},{\"url\":\"http:\\/\\/localhost\\/api\\/permissions?page=2\",\"label\":\"2\",\"page\":2,\"active\":true},{\"url\":\"http:\\/\\/localhost\\/api\\/permissions?page=3\",\"label\":\"3\",\"page\":3,\"active\":false},{\"url\":\"http:\\/\\/localhost\\/api\\/permissions?page=3\",\"label\":\"Next &raquo;\",\"page\":3,\"active\":false}],\"next_page_url\":\"http:\\/\\/localhost\\/api\\/permissions?page=3\",\"path\":\"http:\\/\\/localhost\\/api\\/permissions\",\"per_page\":2,\"prev_page_url\":\"http:\\/\\/localhost\\/api\\/permissions?page=1\",\"to\":4,\"total\":6}}"
+    },
+    "permissions_toggle_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Permission status toggled successfully\",\"data\":{\"id\":1,\"name\":\"System.Users.View\",\"description\":null,\"status\":9,\"created_at\":\"2026-12-01T10:00:00.000000Z\",\"updated_at\":\"2026-12-01T10:00:00.000000Z\",\"context\":\"global\",\"access_type\":\"all\"}}"
+    },
+    "permissions_toggle_404": {
+        "status": 404,
+        "body": "{\"status\":404,\"message\":null,\"errors\":\"Permission not found\",\"data\":null}"
+    },
+    "logout_200": {
+        "status": 200,
+        "body": "{\"status\":200,\"message\":\"Successfully logged out\",\"data\":null}"
+    }
+}
