@@ -7,9 +7,10 @@ return [
     | Package Route Prefix
     |--------------------------------------------------------------------------
     |
-    | Currently not read: the package routes are registered at fixed paths
-    | under /api (e.g. /api/login, /api/me, /api/logout, /api/roles).
-    | Kept for backward compatibility of published config files.
+    | DEPRECATED, not read, removed in the next major version. The package
+    | routes are registered at fixed paths under /api (e.g. /api/login,
+    | /api/me, /api/logout, /api/roles); applying this value would move them
+    | to /api/auth/*.
     |
     */
 

@@ -2,6 +2,13 @@
 
 All notable changes to this package are documented here ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org/)).
 
+## [2.1.1] - 2026-12-26
+
+### Deprecated
+- Config key `authentication.prefix`: it was never applied to the routes (fixed paths under `/api`), and
+  applying its default `api/auth` would move every route. It stays ignored and is removed in the next major.
+  Documentation and config comment only; no behaviour change.
+
 ## [2.1.0] - 2026-12-26
 
 ### Added
