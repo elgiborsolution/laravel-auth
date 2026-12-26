@@ -2,7 +2,7 @@
     "name": "elgibor-solution/laravel-authentication",
     "description": "A standalone authentication package using Laravel Passport and Spatie Permission.",
     "type": "library",
-    "license": "MIT",
+    "license": "Apache-2.0",
     "authors": [
         {
             "name": "Developer",
