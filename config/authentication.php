@@ -7,11 +7,9 @@ return [
     | Package Route Prefix
     |--------------------------------------------------------------------------
     |
-    | This value determines the prefix for the authentication API routes.
-    | By default, it is set to 'api/auth', which means your protected routes
-    | will be accessible at /api/auth/me, /api/auth/logout, etc.
-    | Public routes (like login) will automatically strip the '/auth' part,
-    | e.g. /api/login.
+    | Currently not read: the package routes are registered at fixed paths
+    | under /api (e.g. /api/login, /api/me, /api/logout, /api/roles).
+    | Kept for backward compatibility of published config files.
     |
     */
 
@@ -81,6 +79,16 @@ return [
         'roles_delete' => 'System.Roles.Delete',
         'permissions_edit' => 'System.Permissions.Edit',
     ],
+
+    /*
+    | authentication:sync-permissions also collects the `permissions` key (nested arrays flattened) of
+    | every other config file (e.g. config('inventory.permissions')), so one
+    | run after installing any package creates its permissions. Entries not
+    | in Module.Resource.Action format are skipped with a warning.
+    | Set to false to sync only the names above plus names passed on the CLI.
+    */
+
+    'permission_discovery' => true,
 
     'login_fields' => ['email'],
 
