@@ -2,6 +2,7 @@
 
 namespace ElgiborSolution\Authentication\Http\Controllers;
 
+use Dedoc\Scramble\Attributes\BodyParameter;
 use ElgiborSolution\Authentication\Models\Role;
 use ElgiborSolution\Authentication\Traits\ApiResponse;
 use Illuminate\Http\Request;
@@ -160,6 +161,10 @@ class RoleController extends Controller
         return $this->successResponse('Role deleted successfully', null);
     }
 
+    /**
+     * Activate or deactivate a role.
+     */
+    #[BodyParameter('is_active', 'New active state of the role.', required: true, type: 'bool')]
     public function status(Request $request)
     {
         $role = Role::find($request->id);

@@ -6,6 +6,8 @@ use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Events\UserAuthenticated;
 use ElgiborSolution\Authentication\Http\Resources\UserResource;
 use ElgiborSolution\Authentication\Traits\ApiResponse;
+use Dedoc\Scramble\Attributes\BodyParameter;
+use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -22,8 +24,16 @@ class AuthController extends Controller
     /**
      * Handle user login and token generation.
      *
+     * The identifier field comes from `authentication.login_fields` (default `email`; `username`
+     * when configured), and every field in `authentication.login_extra_fields` (e.g. `tenant_id`)
+     * is required too. Users with two-factor enabled get a challenge instead of a token; exchange
+     * it at `POST /api/login/two-factor`. With two-step login on, the token is a central token
+     * and `data.tenants` lists the user's tenants.
+     *
      * @return JsonResponse
      */
+    #[BodyParameter('email', 'Login identifier (default `login_fields`); `username` instead when configured.', required: true, type: 'string', format: 'email')]
+    #[Response(200, 'Token issued, or a two-factor challenge when the user has 2FA enabled.', type: 'array{token: string, data: array{user: array<string, mixed>, tenants?: list<array{id: int|string, name: string}>}}|array{two_factor_required: true, challenge: string, expires_in: int, method: string, channel?: string|null}')]
     public function login(Request $request)
     {
         $loginFields = config('authentication.login_fields', ['email']);
@@ -101,7 +111,12 @@ class AuthController extends Controller
 
     /**
      * Second login step: exchange a two-factor challenge + code for a token.
+     *
+     * Always registered; the path is `authentication.two_factor.path` (default
+     * `api/login/two-factor`). Challenges are only issued when two-factor login is enabled
+     * (`authentication.two_factor.enabled`, default `auto`: on when a TwoFactorProvider is bound).
      */
+    #[Response(200, 'Token issued (same body as a successful `POST /api/login`).', type: 'array{token: string, data: array{user: array<string, mixed>, tenants?: list<array{id: int|string, name: string}>}}')]
     public function twoFactorLogin(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -335,6 +350,8 @@ class AuthController extends Controller
     /**
      * Handle second-step tenant login (Two-Step Login flow).
      *
+     * Only registered when `authentication.two_step_login.enabled` is true; the path is
+     * `authentication.two_step_login.tenant_login_path` (default `api/tenant-login`).
      * Requires a valid central token (scope: central) obtained from POST /api/login.
      * Validates the user has access to the requested tenant, then issues a
      * tenant-scoped token.
@@ -348,6 +365,7 @@ class AuthController extends Controller
      *     "data": { "tenant": { ... } }
      *   }
      */
+    #[Response(200, 'Tenant-scoped token issued.', type: 'array{token: string, data: array{tenant: array<string, mixed>}}')]
     public function tenantLogin(Request $request): JsonResponse
     {
         // Gate: only central tokens (scope: central) may reach step 2

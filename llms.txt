@@ -11,8 +11,5 @@
 - [README](https://github.com/elgiborsolution/laravel-auth/blob/main/README.md): install, configuration, routes, permissions, two-factor login, upgrading
 - [AGENTS.md](https://github.com/elgiborsolution/laravel-auth/blob/main/AGENTS.md): concise reference for developers and AI agents
 - [CHANGELOG](https://github.com/elgiborsolution/laravel-auth/blob/main/CHANGELOG.md)
+- [OpenAPI](https://github.com/elgiborsolution/laravel-auth/blob/main/docs/openapi.json): OpenAPI 3.1 spec of every route with request/response schemas and required permission (`x-permission`)
 - [Config](https://github.com/elgiborsolution/laravel-auth/blob/main/config/authentication.php)
-
-## Optional
-
-- [Postman collection](https://github.com/elgiborsolution/laravel-auth/blob/main/Elgibor_Authentication.postman_collection.json)

@@ -1,0 +1,2730 @@
+{
+    "components": {
+        "responses": {
+            "AuthenticationException": {
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "properties": {
+                                "message": {
+                                    "description": "Error overview.",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "message"
+                            ],
+                            "type": "object"
+                        }
+                    }
+                },
+                "description": "Unauthenticated"
+            },
+            "AuthorizationException": {
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "properties": {
+                                "message": {
+                                    "description": "Error overview.",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "message"
+                            ],
+                            "type": "object"
+                        }
+                    }
+                },
+                "description": "Authorization error"
+            },
+            "ValidationException": {
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "properties": {
+                                "errors": {
+                                    "additionalProperties": {
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "type": "array"
+                                    },
+                                    "description": "A detailed description of each field that failed validation.",
+                                    "type": "object"
+                                },
+                                "message": {
+                                    "description": "Errors overview.",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "message",
+                                "errors"
+                            ],
+                            "type": "object"
+                        }
+                    }
+                },
+                "description": "Validation error"
+            }
+        },
+        "schemas": {
+            "MessageBag": {
+                "additionalProperties": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": "array"
+                },
+                "title": "MessageBag",
+                "type": "object"
+            },
+            "Permission": {
+                "properties": {
+                    "access_type": {
+                        "type": "string"
+                    },
+                    "context": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "integer"
+                    },
+                    "updated_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "status",
+                    "created_at",
+                    "updated_at",
+                    "context",
+                    "access_type"
+                ],
+                "title": "Permission",
+                "type": "object"
+            },
+            "Role": {
+                "properties": {
+                    "can_delete": {
+                        "type": "boolean"
+                    },
+                    "context": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "default": {
+                        "type": "boolean"
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    },
+                    "login_destination": {
+                        "type": "string"
+                    },
+                    "role_description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "role_name": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "role_name",
+                    "role_description",
+                    "default",
+                    "can_delete",
+                    "login_destination",
+                    "created_at",
+                    "updated_at",
+                    "context",
+                    "is_active"
+                ],
+                "title": "Role",
+                "type": "object"
+            },
+            "UserResource": {
+                "items": {},
+                "title": "UserResource",
+                "type": "array"
+            }
+        },
+        "securitySchemes": {
+            "bearerAuth": {
+                "scheme": "bearer",
+                "type": "http"
+            }
+        }
+    },
+    "info": {
+        "description": "A standalone authentication package using Laravel Passport and Spatie Permission.",
+        "title": "elgibor-solution/laravel-authentication",
+        "version": "2.x"
+    },
+    "openapi": "3.1.2",
+    "paths": {
+        "/api/login": {
+            "post": {
+                "description": "The identifier field comes from `authentication.login_fields` (default `email`; `username`\nwhen configured), and every field in `authentication.login_extra_fields` (e.g. `tenant_id`)\nis required too. Users with two-factor enabled get a challenge instead of a token; exchange\nit at `POST /api/login/two-factor`. With two-step login on, the token is a central token\nand `data.tenants` lists the user's tenants.",
+                "operationId": "auth.login",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "email": {
+                                        "description": "Login identifier (default `login_fields`); `username` instead when configured.",
+                                        "format": "email",
+                                        "type": "string"
+                                    },
+                                    "password": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "password",
+                                    "email"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "properties": {
+                                                        "tenants": {
+                                                            "items": {
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": [
+                                                                            "integer",
+                                                                            "string"
+                                                                        ]
+                                                                    },
+                                                                    "name": {
+                                                                        "type": "string"
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "id",
+                                                                    "name"
+                                                                ],
+                                                                "type": "object"
+                                                            },
+                                                            "type": "array"
+                                                        },
+                                                        "user": {
+                                                            "additionalProperties": {},
+                                                            "type": "object"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "user"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "token": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "token",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "challenge": {
+                                                    "type": "string"
+                                                },
+                                                "channel": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "expires_in": {
+                                                    "type": "integer"
+                                                },
+                                                "method": {
+                                                    "type": "string"
+                                                },
+                                                "two_factor_required": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "two_factor_required",
+                                                "challenge",
+                                                "expires_in",
+                                                "method"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "Token issued, or a two-factor challenge when the user has 2FA enabled."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "type": "string"
+                                                },
+                                                "message": {
+                                                    "const": "Unauthorized",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 401,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "properties": {
+                                                        "auth": {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "auth"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "message": {
+                                                    "const": "Unauthorized",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 401,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "properties": {
+                                                        "auth": {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "const": "Login interrupted by custom checks.",
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "auth"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "message": {
+                                                    "const": "Unauthorized",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 401,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "properties": {
+                                                        "auth": {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "const": "Invalid credentials",
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "auth"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "message": {
+                                                    "const": "Unauthorized",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 401,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "$ref": "#/components/schemas/MessageBag"
+                                                },
+                                                "message": {
+                                                    "const": "Validation Error",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 422,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "maxItems": 1,
+                                                    "minItems": 1,
+                                                    "prefixItems": [
+                                                        {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    ],
+                                                    "type": "array"
+                                                },
+                                                "message": {
+                                                    "const": "Validation Error",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 422,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "properties": {
+                                                        "two_factor": {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "const": "Could not send the verification code. Please try again shortly.",
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "two_factor"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "message": {
+                                                    "const": "Too Many Requests",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 429,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "message": {
+                                                    "description": "Error overview.",
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "Too many requests"
+                    }
+                },
+                "security": [],
+                "summary": "Handle user login and token generation",
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
+        "/api/login/two-factor": {
+            "post": {
+                "description": "Always registered; the path is `authentication.two_factor.path` (default\n`api/login/two-factor`). Challenges are only issued when two-factor login is enabled\n(`authentication.two_factor.enabled`, default `auto`: on when a TwoFactorProvider is bound).",
+                "operationId": "auth.twoFactorLogin",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "challenge": {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                    },
+                                    "code": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "challenge",
+                                    "code"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "tenants": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": [
+                                                                    "integer",
+                                                                    "string"
+                                                                ]
+                                                            },
+                                                            "name": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "name"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "user": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "user"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "token": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "token",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Token issued (same body as a successful `POST /api/login`)."
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "type": "string"
+                                                },
+                                                "message": {
+                                                    "const": "Unauthorized",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 401,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "properties": {
+                                                        "auth": {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "auth"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "message": {
+                                                    "const": "Unauthorized",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 401,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "properties": {
+                                                        "auth": {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "const": "Login interrupted by custom checks.",
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "auth"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "message": {
+                                                    "const": "Unauthorized",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 401,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "properties": {
+                                                        "code": {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "const": "Invalid or expired verification code.",
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "code"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "message": {
+                                                    "const": "Unauthorized",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 401,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "$ref": "#/components/schemas/MessageBag"
+                                        },
+                                        "message": {
+                                            "const": "Validation Error",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 422,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "description": "Error overview.",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Too many requests"
+                    }
+                },
+                "security": [],
+                "summary": "Second login step: exchange a two-factor challenge + code for a token",
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
+        "/api/logout": {
+            "post": {
+                "operationId": "auth.logout",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "const": "Successfully logged out",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                },
+                "summary": "Handle user logout and revoke token",
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
+        "/api/me": {
+            "get": {
+                "operationId": "auth.me",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/UserResource"
+                                        },
+                                        "message": {
+                                            "const": "User information retrieved successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                },
+                "summary": "Get authenticated user profile",
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
+        "/api/permissions": {
+            "get": {
+                "operationId": "permissions.index",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "search",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "context",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "access_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "per_page",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "anyOf": [
+                                                {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                {
+                                                    "properties": {
+                                                        "current_page": {
+                                                            "minimum": 1,
+                                                            "type": "integer"
+                                                        },
+                                                        "data": {
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/Permission"
+                                                            },
+                                                            "type": "array"
+                                                        },
+                                                        "first_page_url": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "from": {
+                                                            "minimum": 1,
+                                                            "type": [
+                                                                "integer",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "last_page": {
+                                                            "minimum": 1,
+                                                            "type": "integer"
+                                                        },
+                                                        "last_page_url": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "links": {
+                                                            "description": "Generated paginator links.",
+                                                            "items": {
+                                                                "properties": {
+                                                                    "active": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "label": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "url": {
+                                                                        "type": [
+                                                                            "string",
+                                                                            "null"
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "url",
+                                                                    "label",
+                                                                    "active"
+                                                                ],
+                                                                "type": "object"
+                                                            },
+                                                            "type": "array"
+                                                        },
+                                                        "next_page_url": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "path": {
+                                                            "description": "Base path for paginator generated URLs.",
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "per_page": {
+                                                            "description": "Number of items shown per page.",
+                                                            "minimum": 0,
+                                                            "type": "integer"
+                                                        },
+                                                        "prev_page_url": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "to": {
+                                                            "description": "Number of the last item in the slice.",
+                                                            "minimum": 1,
+                                                            "type": [
+                                                                "integer",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "total": {
+                                                            "description": "Total number of items being paginated.",
+                                                            "minimum": 0,
+                                                            "type": "integer"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "current_page",
+                                                        "data",
+                                                        "first_page_url",
+                                                        "from",
+                                                        "last_page_url",
+                                                        "last_page",
+                                                        "links",
+                                                        "next_page_url",
+                                                        "path",
+                                                        "per_page",
+                                                        "prev_page_url",
+                                                        "to",
+                                                        "total"
+                                                    ],
+                                                    "type": "object"
+                                                }
+                                            ]
+                                        },
+                                        "message": {
+                                            "const": "Permissions retrieved successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                },
+                "summary": "Display a listing of the permissions",
+                "tags": [
+                    "Permission"
+                ]
+            }
+        },
+        "/api/permissions/{id}/toggle-status": {
+            "patch": {
+                "description": "Requires permission: `System.Permissions.Edit`.",
+                "operationId": "permission.toggleStatus",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/Permission"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ]
+                                        },
+                                        "message": {
+                                            "const": "Permission status toggled successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "const": "Permission not found",
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "null"
+                                        },
+                                        "status": {
+                                            "const": 404,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "summary": "Toggle the status of the permission",
+                "tags": [
+                    "Permission"
+                ],
+                "x-permission": "System.Permissions.Edit"
+            }
+        },
+        "/api/reset-password": {
+            "post": {
+                "operationId": "auth.resetPassword",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "current_password": {
+                                        "type": "string"
+                                    },
+                                    "password": {
+                                        "minLength": 8,
+                                        "type": "string"
+                                    },
+                                    "password_confirmation": {
+                                        "minLength": 8,
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "current_password",
+                                    "password",
+                                    "password_confirmation"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "const": "Password reset successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "properties": {
+                                                        "current_password": {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "const": "The current password is incorrect.",
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "current_password"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "message": {
+                                                    "const": "The current password is incorrect.",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 422,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "$ref": "#/components/schemas/MessageBag"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 422,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "description": "Error overview.",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Too many requests"
+                    }
+                },
+                "summary": "Reset the authenticated user's password",
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
+        "/api/roles": {
+            "get": {
+                "operationId": "roles.index",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "keyword",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "context",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "is_active",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "per_page",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "anyOf": [
+                                                {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                {
+                                                    "properties": {
+                                                        "current_page": {
+                                                            "minimum": 1,
+                                                            "type": "integer"
+                                                        },
+                                                        "data": {
+                                                            "items": {
+                                                                "$ref": "#/components/schemas/Role"
+                                                            },
+                                                            "type": "array"
+                                                        },
+                                                        "first_page_url": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "from": {
+                                                            "minimum": 1,
+                                                            "type": [
+                                                                "integer",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "last_page": {
+                                                            "minimum": 1,
+                                                            "type": "integer"
+                                                        },
+                                                        "last_page_url": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "links": {
+                                                            "description": "Generated paginator links.",
+                                                            "items": {
+                                                                "properties": {
+                                                                    "active": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "label": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "url": {
+                                                                        "type": [
+                                                                            "string",
+                                                                            "null"
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "url",
+                                                                    "label",
+                                                                    "active"
+                                                                ],
+                                                                "type": "object"
+                                                            },
+                                                            "type": "array"
+                                                        },
+                                                        "next_page_url": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "path": {
+                                                            "description": "Base path for paginator generated URLs.",
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "per_page": {
+                                                            "description": "Number of items shown per page.",
+                                                            "minimum": 0,
+                                                            "type": "integer"
+                                                        },
+                                                        "prev_page_url": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "to": {
+                                                            "description": "Number of the last item in the slice.",
+                                                            "minimum": 1,
+                                                            "type": [
+                                                                "integer",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "total": {
+                                                            "description": "Total number of items being paginated.",
+                                                            "minimum": 0,
+                                                            "type": "integer"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "current_page",
+                                                        "data",
+                                                        "first_page_url",
+                                                        "from",
+                                                        "last_page_url",
+                                                        "last_page",
+                                                        "links",
+                                                        "next_page_url",
+                                                        "path",
+                                                        "per_page",
+                                                        "prev_page_url",
+                                                        "to",
+                                                        "total"
+                                                    ],
+                                                    "type": "object"
+                                                }
+                                            ]
+                                        },
+                                        "message": {
+                                            "const": "Roles retrieved successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                },
+                "summary": "Display a listing of the roles",
+                "tags": [
+                    "Role"
+                ]
+            },
+            "post": {
+                "description": "Requires permission: `System.Roles.Create`.",
+                "operationId": "role.store",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "can_delete": {
+                                        "type": "boolean"
+                                    },
+                                    "context": {
+                                        "enum": [
+                                            "global",
+                                            "tenant"
+                                        ],
+                                        "type": "string"
+                                    },
+                                    "default": {
+                                        "type": "boolean"
+                                    },
+                                    "is_active": {
+                                        "type": "boolean"
+                                    },
+                                    "login_destination": {
+                                        "maxLength": 150,
+                                        "type": "string"
+                                    },
+                                    "permissions": {
+                                        "items": {
+                                            "type": "integer"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
+                                    "role_description": {
+                                        "maxLength": 150,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "role_name": {
+                                        "maxLength": 150,
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "role_name"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Role"
+                                        },
+                                        "message": {
+                                            "const": "Role created successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 201,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Store a newly created role",
+                "tags": [
+                    "Role"
+                ],
+                "x-permission": "System.Roles.Create"
+            }
+        },
+        "/api/roles/status/{id}": {
+            "put": {
+                "description": "Requires permission: `System.Roles.Edit`.",
+                "operationId": "role.status",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "is_active": {
+                                        "description": "New active state of the role.",
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "is_active"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Role"
+                                        },
+                                        "message": {
+                                            "const": "Role status updated successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "const": "Role not found",
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "null"
+                                        },
+                                        "status": {
+                                            "const": 404,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "summary": "Activate or deactivate a role",
+                "tags": [
+                    "Role"
+                ],
+                "x-permission": "System.Roles.Edit"
+            }
+        },
+        "/api/roles/{id}": {
+            "delete": {
+                "description": "Requires permission: `System.Roles.Delete`.",
+                "operationId": "role.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "const": "Role deleted successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "const": "Role not found",
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "null"
+                                        },
+                                        "status": {
+                                            "const": 404,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "summary": "Remove the specified role",
+                "tags": [
+                    "Role"
+                ],
+                "x-permission": "System.Roles.Delete"
+            },
+            "get": {
+                "operationId": "roles.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/Role"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ]
+                                        },
+                                        "message": {
+                                            "const": "Role retrieved successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "const": "Role not found",
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "null"
+                                        },
+                                        "status": {
+                                            "const": 404,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "summary": "Display the specified role",
+                "tags": [
+                    "Role"
+                ]
+            },
+            "put": {
+                "description": "Requires permission: `System.Roles.Edit`.",
+                "operationId": "role.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "can_delete": {
+                                        "type": "boolean"
+                                    },
+                                    "context": {
+                                        "enum": [
+                                            "global",
+                                            "tenant"
+                                        ],
+                                        "type": "string"
+                                    },
+                                    "default": {
+                                        "type": "boolean"
+                                    },
+                                    "is_active": {
+                                        "type": "boolean"
+                                    },
+                                    "login_destination": {
+                                        "maxLength": 150,
+                                        "type": "string"
+                                    },
+                                    "permissions": {
+                                        "items": {
+                                            "type": "integer"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
+                                    "role_description": {
+                                        "maxLength": 150,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "role_name": {
+                                        "maxLength": 150,
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Role"
+                                        },
+                                        "message": {
+                                            "const": "Role updated successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "const": "Role not found",
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "null"
+                                        },
+                                        "status": {
+                                            "const": 404,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Update the specified role",
+                "tags": [
+                    "Role"
+                ],
+                "x-permission": "System.Roles.Edit"
+            }
+        },
+        "/api/tenant-login": {
+            "post": {
+                "description": "Only registered when `authentication.two_step_login.enabled` is true; the path is\n`authentication.two_step_login.tenant_login_path` (default `api/tenant-login`).\nRequires a valid central token (scope: central) obtained from POST /api/login.\nValidates the user has access to the requested tenant, then issues a\ntenant-scoped token.\n\nRequest body:\n  - tenant_id (string, UUID): the tenant the user wants to switch into\n\nResponse:\n  {\n    \"token\": \"<tenant-scoped-token>\",\n    \"data\": { \"tenant\": { ... } }\n  }",
+                "operationId": "auth.tenantLogin",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "tenant_id": {
+                                        "format": "uuid",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "tenant_id"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "tenant": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "tenant"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "token": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "token",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Tenant-scoped token issued."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "properties": {
+                                                        "tenant_id": {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "const": "You do not have access to this tenant.",
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "tenant_id"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "message": {
+                                                    "const": "Forbidden",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 403,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "type": "null"
+                                                },
+                                                "errors": {
+                                                    "properties": {
+                                                        "token": {
+                                                            "maxItems": 1,
+                                                            "minItems": 1,
+                                                            "prefixItems": [
+                                                                {
+                                                                    "const": "A central token is required. Please complete step 1 login first.",
+                                                                    "type": "string"
+                                                                }
+                                                            ],
+                                                            "type": "array"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "token"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "message": {
+                                                    "const": "Forbidden",
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "const": 403,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "errors",
+                                                "data"
+                                            ],
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "$ref": "#/components/schemas/MessageBag"
+                                        },
+                                        "message": {
+                                            "const": "Validation Error",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 422,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "configuration": {
+                                                    "maxItems": 1,
+                                                    "minItems": 1,
+                                                    "prefixItems": [
+                                                        {
+                                                            "type": "string"
+                                                        }
+                                                    ],
+                                                    "type": "array"
+                                                }
+                                            },
+                                            "required": [
+                                                "configuration"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "const": "Configuration Error",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 500,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "summary": "Handle second-step tenant login (Two-Step Login flow)",
+                "tags": [
+                    "Auth"
+                ]
+            }
+        },
+        "/api/user/password-status/{uuid}": {
+            "get": {
+                "description": "Requires permission: `System.Users.View`.",
+                "operationId": "user.passwordStatus",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "uuid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "password_changed": {
+                                                    "type": "boolean"
+                                                },
+                                                "password_changed_at": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "password_changed",
+                                                "password_changed_at"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "const": "Password status retrieved successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "user": {
+                                                    "maxItems": 1,
+                                                    "minItems": 1,
+                                                    "prefixItems": [
+                                                        {
+                                                            "const": "User not found",
+                                                            "type": "string"
+                                                        }
+                                                    ],
+                                                    "type": "array"
+                                                }
+                                            },
+                                            "required": [
+                                                "user"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "const": "User Not Found",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 404,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "summary": "Check whether a user's password has been changed from the default",
+                "tags": [
+                    "User"
+                ],
+                "x-permission": "System.Users.View"
+            }
+        },
+        "/api/user/{uuid}/reset-password": {
+            "post": {
+                "description": "Requires permission: `System.Users.ResetPassword`.",
+                "operationId": "auth.resetOtherUserPassword",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "uuid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "password": {
+                                        "minLength": 8,
+                                        "type": "string"
+                                    },
+                                    "password_confirmation": {
+                                        "minLength": 8,
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "password",
+                                    "password_confirmation"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "const": "Password reset successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "user": {
+                                                    "maxItems": 1,
+                                                    "minItems": 1,
+                                                    "prefixItems": [
+                                                        {
+                                                            "const": "User not found",
+                                                            "type": "string"
+                                                        }
+                                                    ],
+                                                    "type": "array"
+                                                }
+                                            },
+                                            "required": [
+                                                "user"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "const": "User Not Found",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 404,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "$ref": "#/components/schemas/MessageBag"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 422,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "summary": "Reset another user's password using their UUID",
+                "tags": [
+                    "Auth"
+                ],
+                "x-permission": "System.Users.ResetPassword"
+            }
+        }
+    },
+    "security": [
+        {
+            "bearerAuth": []
+        }
+    ]
+}
