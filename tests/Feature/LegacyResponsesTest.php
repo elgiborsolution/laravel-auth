@@ -222,9 +222,10 @@ class LegacyResponsesTest extends TestCase
         $rec('login_200_challenge_totp', $challenge = $login('totp@example.com'));
         $rec('login_200_challenge_channel', $login('mail@example.com'));
         $rec('login_429_send_failed', $login('failing@example.com'));
+        $code = $challenge->json('challenge') ?? $challenge->json('data.challenge'); // off / on shape
         $rec('two_factor_422', $this->postJson('api/login/two-factor', []));
-        $rec('two_factor_401', $this->postJson('api/login/two-factor', ['challenge' => $challenge->json('challenge'), 'code' => '000000']));
-        $rec('two_factor_200', $this->postJson('api/login/two-factor', ['challenge' => $challenge->json('challenge'), 'code' => '123456']));
+        $rec('two_factor_401', $this->postJson('api/login/two-factor', ['challenge' => $code, 'code' => '000000']));
+        $rec('two_factor_200', $this->postJson('api/login/two-factor', ['challenge' => $code, 'code' => '123456']));
 
         // Tenant login (step 2)
         $admin->tokenScopes = [];

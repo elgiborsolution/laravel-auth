@@ -2,18 +2,21 @@
 
 namespace ElgiborSolution\Authentication\Console;
 
+use ElgiborSolution\Support\Console\InstallsPackage;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Artisan;
 
 class InstallCommand extends Command
 {
+    use InstallsPackage;
+
     /**
      * The name and signature of the console command.
      *
      * @var string
      */
-    protected $signature = 'elgibor-auth:install';
+    protected $signature = 'authentication:install {--force : Overwrite already published files}';
 
     /**
      * The console command description.
@@ -31,37 +34,42 @@ class InstallCommand extends Command
     {
         $this->info('Starting Elgibor Authentication Setup...');
 
+        // Rerun-safe: publishing keeps existing files (unless --force) and Passport is set up only once.
+        $passportInstalled = $this->publishedMigrationExists('create_oauth_clients_table.php')
+            || (glob(database_path('migrations/tenant/*create_oauth_clients_table.php')) ?: []) !== [];
+
         // Ask for Tenancy
         $isTenancy = $this->confirm('Are you using stancl/tenancy for multi-tenancy?', false);
 
-        // 1. Publish Migrations
-        $this->info('1. Publishing Package Migrations...');
-        Artisan::call('vendor:publish', ['--tag' => 'authentication-migrations'], $this->getOutput());
+        // 1. Publish config + migrations
+        $this->info('1. Publishing package config and migrations...');
+        $this->publishTags(['authentication-config', 'authentication-migrations']);
 
-        if ($isTenancy) {
+        if ($passportInstalled) {
+            $this->info('2. Passport migrations already published, skipping Passport setup.');
+        } elseif ($isTenancy) {
             $this->info('1b. Publishing Passport Migrations...');
             Artisan::call('vendor:publish', ['--tag' => 'passport-migrations'], $this->getOutput());
 
             $this->info('1c. Moving migrations to database/migrations/tenant...');
             $migrationPath = database_path('migrations');
             $tenantPath = database_path('migrations/tenant');
-            
-            if (!File::exists($tenantPath)) {
+
+            if (! File::exists($tenantPath)) {
                 File::makeDirectory($tenantPath, 0755, true);
             }
-            
+
             $files = File::files($migrationPath);
             foreach ($files as $file) {
                 $filename = $file->getFilename();
                 // Move Passport migrations to tenant migrations
                 if (strpos($filename, 'create_oauth_') !== false) {
-                    File::move($file->getPathname(), $tenantPath . '/' . $filename);
+                    File::move($file->getPathname(), $tenantPath.'/'.$filename);
                 }
             }
 
             $this->info('2. Generating Passport Keys (Tenancy Mode)...');
             Artisan::call('passport:keys', ['--force' => true], $this->getOutput());
-            
         } else {
             $this->info('2. Installing Laravel Passport (Central Mode)...');
             Artisan::call('passport:install', [], $this->getOutput());
@@ -76,6 +84,11 @@ class InstallCommand extends Command
         $this->updateUserModel();
 
         $this->info('Setup Completed Successfully!');
+        $this->permissionsHint('authentication');
+        $this->nextSteps([
+            'php artisan migrate',
+            'php artisan authentication:sync-permissions (creates the permissions listed in config/authentication.php and every package config)',
+        ]);
         
         if ($isTenancy) {
             $this->warn("\n[IMPORTANT] Since you are using stancl/tenancy, you MUST run:");

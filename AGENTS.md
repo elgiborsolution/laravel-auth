@@ -6,7 +6,7 @@ API authentication (Laravel Passport tokens) plus custom roles and `Module.Resou
 
 ```bash
 composer require elgibor-solution/laravel-authentication
-php artisan elgibor-auth:install          # publishes migrations, installs Passport, adds api guard + User traits
+php artisan authentication:install        # publishes config + migrations, installs Passport once, adds api guard + User traits (--force overwrites)
 php artisan migrate
 php artisan authentication:sync-permissions   # creates permission rows for this AND every installed package
 ```
@@ -14,6 +14,7 @@ php artisan authentication:sync-permissions   # creates permission rows for this
 - Publish tags: `authentication-config` (config/authentication.php), `authentication-migrations`, `authentication-routes` (copies routes/api.php to routes/auth-api.php; the package still loads its own routes).
 - Migrations are auto-loaded (`loadMigrationsFrom`) and also publishable.
 - Requires an `api` guard using the `passport` driver in config/auth.php, and the app User model using `Laravel\Passport\HasApiTokens` and `ElgiborSolution\Authentication\Traits\HasCustomRole` (the install command does both when it can).
+- Requires `elgibor-solution/laravel-support` ^1.0 (routes via `PackageRoutes::api()`, optional envelope, `LegacyConfig`); Laravel 12/13, PHP ^8.3.
 - Keep Passport's password grant disabled: it would bypass `POST /api/login`, its listeners and two-factor login.
 
 ## Public API
@@ -23,18 +24,18 @@ php artisan authentication:sync-permissions   # creates permission rows for this
 - `Gate::before` (registered by the service provider): any ability matching `Module.Resource.Action` is granted when `$user->hasPermissionTo($ability)`; otherwise returns null so app Gates/policies apply. So `can:Inventory.Items.Create`, `Gate::allows()`, `@can` work for every package.
 - `Contracts\TwoFactorProvider`: `isEnabledFor($user): bool`, `verify($user, string $code): bool`, `sendCode($user): ?array`. Default binding `TwoFactor\Laravel2FAProvider` when `elgibor-solution/laravel-2fa` is installed (`bindIf`, so apps can bind their own).
 - `Support\AuthCache`: version-keyed cache for role/permission lists; `invalidate()` after changes (never `Cache::flush()`).
-- Commands: `elgibor-auth:install`; `authentication:sync-permissions {names?*} {--context=global} {--dry-run}`.
+- Commands: `authentication:install {--force}` (rerun-safe); `authentication:sync-permissions {names?*} {--context=global} {--dry-run}`.
 
-Routes (all paths fixed under `/api`; the `prefix` config key is deprecated and not read). Route group middleware = `authentication.middleware`.
+Routes: one `PackageRoutes::api('authentication')` group; paths relative to `routes.prefix` (default `api`, shown below), group middleware = `routes.middleware` (default `['api']`), `auth:api` added in code to protected routes. Spec: `docs/openapi.json`.
 
 | Method | Path | Ability | Purpose |
 | --- | --- | --- | --- |
 | POST | /api/login | none (throttle `login_throttle`) | Password login: token, or 2FA challenge |
-| POST | `two_factor.path` (/api/login/two-factor) | none (limiter `authentication-two-factor`) | Exchange challenge + code for token |
+| POST | `two_factor.uri` (/api/login/two-factor) | none (limiter `authentication-two-factor`) | Exchange challenge + code for token |
 | POST | /api/logout | auth:api | Revoke current token |
 | GET | /api/me | auth:api | Current user (UserResource, `load_relations`) |
 | POST | /api/reset-password | auth:api, throttle 5,1 | Change own password (needs `current_password`) |
-| POST | `two_step_login.tenant_login_path` | auth:api, central-scope token | Tenant login step 2 (only when `two_step_login.enabled`) |
+| POST | `two_step_login.tenant_login_uri` (/api/tenant-login) | auth:api, central-scope token | Tenant login step 2 (only when `two_step_login.enabled`) |
 | GET | /api/roles, /api/roles/{role} | auth:api | List / show roles |
 | GET | /api/permissions | auth:api | List permissions |
 | POST | /api/roles | System.Roles.Create | Create role |
@@ -47,16 +48,17 @@ Routes (all paths fixed under `/api`; the `prefix` config key is deprecated and 
 
 ## Config (`config/authentication.php`)
 
-- `prefix`: deprecated, not read (routes stay at fixed `/api/*` paths); removed next major.
-- `middleware`: route group middleware (default `['api']`; add tenancy middleware here).
+- `routes`: `enabled` (false = no routes), `prefix` (default `api`, required), `middleware` (default `['api']`; add tenancy middleware here).
 - `login_throttle`: `throttle` params for POST /api/login (default `'5,1'`, null disables).
 - `permissions`: map key => ability guarding this package's admin routes (rename here).
 - `permission_discovery`: `true` (default) makes `sync-permissions` also collect every other config's `permissions` key (flattened); `false` = only `authentication.permissions` + CLI names.
 - `login_fields`: identifier fields accepted at login (`email`, `username`).
 - `login_extra_fields`: extra required login fields (e.g. `tenant_id`), carried into 2FA step.
 - `load_relations`: relations eager-loaded for `/api/me`.
-- `two_step_login`: `enabled`, `tenant_login_path`, `include_tenants_on_login`, `include_tenant_in_response`, `tenant_relation`.
-- `two_factor`: `enabled` (`'auto'`|true|false), `challenge_ttl`, `max_attempts`, `path`.
+- `two_step_login`: `enabled`, `tenant_login_uri` (relative to `routes.prefix`), `include_tenants_on_login`, `include_tenant_in_response`, `tenant_relation`.
+- `two_factor`: `enabled` (`'auto'`|true|false), `challenge_ttl`, `max_attempts`, `uri` (relative to `routes.prefix`).
+- Removed in 3.0 (customized value -> `LegacyConfigException`, untouched 2.x default inert; see UPGRADE.md): `prefix`, `middleware`, `two_factor.path`, `two_step_login.tenant_login_path`.
+- Response shape: `ELGIBOR_RESPONSE_ENVELOPE` (laravel-support `elgibor.responses.envelope`, default false). Off = 2.x bodies; on = `{status, message, data, errors}` (login: `data.token`).
 
 ## Permissions
 
@@ -86,11 +88,14 @@ Packages integrate by exposing `'permissions' => ['key' => 'Module.Resource.Acti
 - `sync-permissions` is additive and idempotent: it never edits or deletes existing permissions.
 - Released migrations are immutable: schema changes go in a new migration with rerun-safe guards (`Schema::hasTable` / `hasColumn`, as the existing migrations do).
 - Full spec: `docs/openapi.json` (OpenAPI 3.1, request/response schemas, `x-permission`; includes the tenant-login route regardless of `two_step_login.enabled`).
+- Both envelope modes: off = byte-identical to 2.x (golden fixtures `tests/Fixtures/legacy/responses.json`, `LegacyResponsesTest`; never re-record to make a change pass); on = mechanical conversion (login token inside `data`). Login responses are consumed by frontends.
+- Default URLs, route names and middleware never change without a major (route dump before/after).
 - Admin route abilities come from `authentication.permissions` (configurable), not hard-coded strings.
 
 ## Working on this repo
 
 - `composer install`, `composer test` (PHPUnit + Orchestra Testbench, tests in `tests/Feature`, base `tests/TestCase.php`), `composer validate --strict`, `composer audit`.
 - `composer openapi` regenerates `docs/openapi.json` (dedoc/scramble via Testbench, `tools/openapi.php`); `composer openapi:check` fails if it is stale (CI, PHP 8.4/Laravel 13 cell). Rerun after changing routes, controllers, validation rules or models.
-- CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12 (testbench ^10) and PHP 8.4 / Laravel 13 (testbench ^11).
-- CHANGELOG.md (Keep a Changelog) entry per change; SemVer; tags use prefix `v` (e.g. `v2.1.0`). New config key/command/option = minor, docs-only = patch, breaking = major.
+- `composer analyse`: PHPStan level 5 with `phpstan-baseline.neon` (fix new findings, don't baseline them). `vendor/bin/esol-lint readme README.md` checks the required README headings.
+- CI (`.github/workflows/ci.yml`): PHP 8.3/8.4 x Laravel 12/13 (4 cells); the 8.4/13 cell also runs openapi:check, analyse and the README lint.
+- CHANGELOG.md (Keep a Changelog) entry per change; SemVer; tags use prefix `v` (e.g. `v3.0.0`). Breaking changes get an UPGRADE.md section. New config key/command/option = minor, docs-only = patch, breaking = major.

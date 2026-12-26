@@ -11,7 +11,8 @@
     ],
     "require": {
         "php": "^8.3",
-        "laravel/framework": "^11.0|^12.0|^13.0",
+        "elgibor-solution/laravel-support": "^1.0",
+        "laravel/framework": "^12.0|^13.0",
         "laravel/passport": "^12.0|^13.0"
     },
     "autoload": {
@@ -30,7 +31,8 @@
         "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.0|^12.0",
         "elgibor-solution/laravel-2fa": "dev-main",
-        "dedoc/scramble": "0.13.55"
+        "dedoc/scramble": "0.13.55",
+        "larastan/larastan": "^3.0"
     },
     "autoload-dev": {
         "psr-4": {
@@ -39,18 +41,26 @@
     },
     "scripts": {
         "test": "phpunit",
+        "analyse": "phpstan analyse --memory-limit=1G",
         "openapi": "php tools/openapi.php",
         "openapi:check": "php tools/openapi.php --check"
     },
     "scripts-descriptions": {
+        "analyse": "PHPStan level 5 (with baseline)",
         "openapi": "Regenerate docs/openapi.json",
         "openapi:check": "Fail if docs/openapi.json is out of date"
     },
-    "repositories": [{
-        "name": "laravel-2fa",
-        "type": "vcs",
-        "url": "https://github.com/elgiborsolution/laravel-2fa"
-    }],
+    "repositories": [
+        {
+            "name": "laravel-2fa",
+            "type": "vcs",
+            "url": "https://github.com/elgiborsolution/laravel-2fa"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/elgiborsolution/laravel-support"
+        }
+    ],
     "suggest": {
         "elgibor-solution/laravel-2fa": "Default second factor for two-factor login"
     }

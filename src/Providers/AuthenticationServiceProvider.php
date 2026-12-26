@@ -7,11 +7,12 @@ use ElgiborSolution\Authentication\Console\SyncPermissionsCommand;
 use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Models\Permission;
 use ElgiborSolution\Authentication\TwoFactor\Laravel2FAProvider;
+use ElgiborSolution\Support\Config\LegacyConfig;
+use ElgiborSolution\Support\Http\PackageRoutes;
 use ESolution\Laravel2FA\Services\TwoFAService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passport\Passport;
 
@@ -41,6 +42,14 @@ class AuthenticationServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        // Removed in 3.0 (UPGRADE.md): customized values fail loudly; untouched 2.x defaults are inert.
+        LegacyConfig::assertAbsent('elgibor-solution/laravel-authentication', 'authentication', [
+            'prefix' => ['removed (it was never read); the route prefix is routes.prefix', 'api/auth'],
+            'middleware' => ['moved to routes.middleware', ['api']],
+            'two_factor.path' => ['renamed to two_factor.uri, relative to routes.prefix (e.g. login/two-factor)', 'api/login/two-factor'],
+            'two_step_login.tenant_login_path' => ['renamed to two_step_login.tenant_login_uri, relative to routes.prefix (e.g. tenant-login)', 'api/tenant-login'],
+        ]);
+
         $this->registerGates();
 
         // Code guesses per challenge and IP, independent of the login limit.
@@ -99,10 +108,10 @@ class AuthenticationServiceProvider extends ServiceProvider
      */
     protected function registerRoutes()
     {
-        Route::middleware(config('authentication.middleware', ['api']))
-            ->group(function () {
-                $this->loadRoutesFrom(__DIR__.'/../../routes/api.php');
-            });
+        // Explicit middleware: PackageRoutes' default (['api', 'auth:api']) would lock out POST login.
+        PackageRoutes::api('authentication', function () {
+            $this->loadRoutesFrom(__DIR__.'/../../routes/api.php');
+        }, ['middleware' => config('authentication.routes.middleware', ['api'])]);
     }
 
     /**

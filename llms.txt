@@ -2,7 +2,8 @@
 
 > Laravel package for API authentication with Passport tokens, custom roles and permissions, optional two-step (central then tenant) login and two-factor login. Every ability named `Module.Resource.Action` (e.g. `System.Users.Edit`) is resolved through the user's role permissions via `Gate::before`, which is how all other Elgibor packages authorize their routes. `php artisan authentication:sync-permissions` creates the permission rows of this and every installed package.
 
-- Routes are fixed under `/api` (`/api/login`, `/api/me`, `/api/roles`, ...).
+- Routes live under `routes.prefix` (default `api`: `/api/login`, `/api/me`, `/api/roles`, ...).
+- Responses are the 2.x bodies by default; `ELGIBOR_RESPONSE_ENVELOPE=true` switches to `{status, message, data, errors}` (login token in `data.token`).
 - Run `authentication:sync-permissions` (optionally `--dry-run`) after installing any package.
 - Tags use the `v` prefix.
 
@@ -11,5 +12,6 @@
 - [README](https://github.com/elgiborsolution/laravel-auth/blob/main/README.md): install, configuration, routes, permissions, two-factor login, upgrading
 - [AGENTS.md](https://github.com/elgiborsolution/laravel-auth/blob/main/AGENTS.md): concise reference for developers and AI agents
 - [CHANGELOG](https://github.com/elgiborsolution/laravel-auth/blob/main/CHANGELOG.md)
+- [UPGRADE](https://github.com/elgiborsolution/laravel-auth/blob/main/UPGRADE.md): breaking changes per major with config diffs
 - [OpenAPI](https://github.com/elgiborsolution/laravel-auth/blob/main/docs/openapi.json): OpenAPI 3.1 spec of every route with request/response schemas and required permission (`x-permission`)
 - [Config](https://github.com/elgiborsolution/laravel-auth/blob/main/config/authentication.php)
