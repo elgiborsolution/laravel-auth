@@ -86,7 +86,7 @@ The full configuration lives in `config/authentication.php`. Below are the most 
 ```php
 // config/authentication.php
 return [
-    // Currently not read: routes are registered at fixed paths under /api
+    // DEPRECATED, not read (removed next major): routes are registered at fixed paths under /api
     'prefix' => 'api/auth',
     
     // Core middleware required for the package to function
@@ -395,6 +395,13 @@ Only **active** roles and permissions count: setting a role inactive or a permis
 Treat `System.Roles.Edit` / `System.Roles.Create` and `System.Users.ResetPassword` as superuser-level: the first two can attach any permission to a role, the last can reset any user's password.
 
 `POST /api/login` is rate limited by `login_throttle` (default `5,1`: 5 attempts per minute per IP, successful ones included). Behind a load balancer or reverse proxy, configure Laravel's trusted proxies, or every user shares the proxy's IP and its limit.
+
+#### Deprecated: `authentication.prefix`
+
+The `prefix` config key (`'api/auth'`) has never been applied to the routes, which are registered at fixed
+paths under `/api`. Wiring it in would move every route to `/api/auth/*`, so it is deprecated instead and will
+be removed in the next major version. You can remove it from your published config; route paths are not
+configurable (except `two_factor.path` and `two_step_login.tenant_login_path`).
 
 #### Upgrading from v1.x
 

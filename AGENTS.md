@@ -25,7 +25,7 @@ php artisan authentication:sync-permissions   # creates permission rows for this
 - `Support\AuthCache`: version-keyed cache for role/permission lists; `invalidate()` after changes (never `Cache::flush()`).
 - Commands: `elgibor-auth:install`; `authentication:sync-permissions {names?*} {--context=global} {--dry-run}`.
 
-Routes (all paths fixed under `/api`; the `prefix` config key is currently not read). Route group middleware = `authentication.middleware`.
+Routes (all paths fixed under `/api`; the `prefix` config key is deprecated and not read). Route group middleware = `authentication.middleware`.
 
 | Method | Path | Ability | Purpose |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ Routes (all paths fixed under `/api`; the `prefix` config key is currently not r
 
 ## Config (`config/authentication.php`)
 
-- `prefix`: present but not used by the routes.
+- `prefix`: deprecated, not read (routes stay at fixed `/api/*` paths); removed next major.
 - `middleware`: route group middleware (default `['api']`; add tenancy middleware here).
 - `login_throttle`: `throttle` params for POST /api/login (default `'5,1'`, null disables).
 - `permissions`: map key => ability guarding this package's admin routes (rename here).
