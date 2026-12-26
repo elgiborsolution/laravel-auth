@@ -7,6 +7,9 @@ Requires elgibor-solution/laravel-support ^1.0 (installed automatically), PHP ^8
 
 ### Config
 
+Deploy with `php artisan config:clear` before `php artisan config:cache`: a config cache built under 2.x has no
+`routes` block and makes every request throw `LegacyConfigException` until it is rebuilt.
+
 Route settings move into one `routes` block; every package path is relative to `routes.prefix`.
 
 ```diff
@@ -86,8 +89,10 @@ route answers `{status, message, data, errors}`; frontends must then read the to
 + php artisan authentication:install [--force]
 ```
 
-It now also publishes `config/authentication.php`, keeps already published files unless `--force`, and skips the
-Passport setup when Passport's migrations are already published.
+It now also publishes `config/authentication.php` and keeps already published files unless `--force`. Each Passport
+step runs only when needed: migrations only if not yet published, keys only if neither `oauth-private.key` nor
+`passport.private_key` exists (existing keys are never overwritten, also not in tenancy mode), and the personal
+access client only if none exists (it no longer calls `passport:install`, which created a new client every run).
 
 ## From 1.x to 2.0
 

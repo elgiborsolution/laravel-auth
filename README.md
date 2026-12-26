@@ -70,12 +70,12 @@ php artisan authentication:install           # --force overwrites already publis
 **The wizard will automatically:**
 1. Publish `config/authentication.php` and all migration files (`roles`, `permissions` tables, etc.); existing files are kept unless `--force`.
 2. Ask if you are using `stancl/tenancy`. (If yes, it smartly moves migrations to the `tenant/` directory and generates keys securely).
-3. Install Passport encryption keys (`php artisan passport:install` or `passport:keys`).
+3. Publish Passport's migrations and generate its keys when missing; in central mode create the personal access client when none exists.
 4. Update your `config/auth.php` file by injecting the `api` guard.
 5. Automatically append the necessary traits into your project's `app/Models/User.php` model.
 6. Print the next steps (`php artisan migrate`, `php artisan authentication:sync-permissions`).
 
-It is safe to rerun: Passport is set up only once (skipped when its `create_oauth_clients_table` migration is already published).
+It is safe to rerun: Passport migrations are published once, existing Passport keys (`oauth-private.key` or `passport.private_key`) are never overwritten, and a personal access client is created only when none exists.
 
 ### 3. Publish Configuration (Optional)
 To customize the flexibility of this package, publish the configuration file to your application's root directory:

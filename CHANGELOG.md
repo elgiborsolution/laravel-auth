@@ -17,6 +17,7 @@ See [UPGRADE.md](UPGRADE.md#from-2x-to-30).
   (`package:discover`, `vendor:publish`, `config:clear`, `authentication:install`, ...) only warn. Untouched 2.x
   defaults are inert. A published `routes` block without `prefix` throws the same way.
 - Install command renamed `elgibor-auth:install` → `authentication:install`.
+- Run `config:clear` before `config:cache` when deploying: a 2.x config cache has no `routes` block and throws.
 - The published routes file (`authentication-routes` tag) now uses paths relative to `routes.prefix`; republish it if you load it yourself.
 
 ### Added
@@ -26,7 +27,9 @@ See [UPGRADE.md](UPGRADE.md#from-2x-to-30).
   errors (validation, 401, 403, 404, 500) render as the envelope. Off by default: every response is byte-identical
   to 2.2.1 (golden tests over every endpoint).
 - `authentication:install --force`; it now also publishes `authentication-config`, is rerun-safe (keeps published
-  files, sets up Passport only once) and prints the permissions/next steps.
+  files; Passport migrations published once; existing Passport keys never overwritten, also in tenancy mode where 2.x
+  forced `passport:keys --force`; personal access client created only if none exists instead of `passport:install`
+  on every run) and prints the permissions/next steps.
 - `UPGRADE.md`, PHPStan level 5 (`composer analyse`, baseline), Dependabot, CODEOWNERS; CI on PHP 8.3/8.4 ×
   Laravel 12/13 with PHPStan, README lint and the OpenAPI check.
 

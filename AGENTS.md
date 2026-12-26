@@ -6,7 +6,7 @@ API authentication (Laravel Passport tokens) plus custom roles and `Module.Resou
 
 ```bash
 composer require elgibor-solution/laravel-authentication
-php artisan authentication:install        # publishes config + migrations, installs Passport once, adds api guard + User traits (--force overwrites)
+php artisan authentication:install        # publishes config + migrations, Passport migrations/keys/personal client only when missing, adds api guard + User traits (--force overwrites)
 php artisan migrate
 php artisan authentication:sync-permissions   # creates permission rows for this AND every installed package
 ```

@@ -6,9 +6,12 @@ use ElgiborSolution\Authentication\Providers\AuthenticationServiceProvider;
 use ElgiborSolution\Authentication\Tests\TestCase;
 use ElgiborSolution\Support\Exceptions\LegacyConfigException;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Laravel\Passport\Passport;
 
 /** 3.0 breaks: removed keys fail loudly, routes config shape, authentication:install. */
 class UpgradeTest extends TestCase
@@ -144,6 +147,7 @@ class UpgradeTest extends TestCase
         $authConfigBefore = file_get_contents($authConfig);
         $before = File::files($migrations);
         File::put($oauth, '<?php');
+        config(['passport.private_key' => 'test-key']); // keys "exist": never generated
 
         try {
             $run = fn (array $options = []) => $this->artisan('authentication:install', $options)
@@ -172,6 +176,114 @@ class UpgradeTest extends TestCase
                 }
             }
             file_put_contents($authConfig, $authConfigBefore);
+        }
+    }
+
+    public function test_install_never_overwrites_passport_keys_or_creates_a_second_personal_client(): void
+    {
+        $keys = sys_get_temp_dir().'/auth-install-keys-'.uniqid();
+        File::ensureDirectoryExists($keys);
+        File::put($keys.'/oauth-private.key', 'PRIVATE');
+        File::put($keys.'/oauth-public.key', 'PUBLIC');
+        Passport::loadKeysFrom($keys);
+        $oauth = database_path('migrations/2020_01_01_000000_create_oauth_clients_table.php');
+        File::put($oauth, '<?php');
+        Schema::create('oauth_clients', function ($t) {
+            $t->id();
+            $t->string('name');
+            $t->text('grant_types');
+            $t->boolean('revoked')->default(false);
+        });
+        DB::table('oauth_clients')->insert(['name' => 'app', 'grant_types' => '["personal_access"]']);
+        $authConfig = config_path('auth.php');
+        $authConfigBefore = file_get_contents($authConfig);
+
+        try {
+            foreach ([[], ['--force' => true]] as $options) {
+                $this->artisan('authentication:install', $options)
+                    ->expectsConfirmation('Are you using stancl/tenancy for multi-tenancy?', 'no')
+                    ->expectsOutputToContain('Passport keys already exist')
+                    ->expectsOutputToContain('Personal access client already exists')
+                    ->assertSuccessful();
+            }
+
+            $this->assertSame('PRIVATE', file_get_contents($keys.'/oauth-private.key'));
+            $this->assertSame('PUBLIC', file_get_contents($keys.'/oauth-public.key'));
+            $this->assertSame(1, DB::table('oauth_clients')->count());
+        } finally {
+            Passport::$keyPath = null;
+            File::deleteDirectory($keys);
+            File::delete($oauth);
+            File::delete(config_path('authentication.php'));
+            $this->deletePublishedPackageMigrations();
+            file_put_contents($authConfig, $authConfigBefore);
+        }
+    }
+
+    public function test_install_with_configured_key_generates_no_key_files_and_defers_the_client_until_migrated(): void
+    {
+        $keys = sys_get_temp_dir().'/auth-install-keys-'.uniqid();
+        File::ensureDirectoryExists($keys);
+        Passport::loadKeysFrom($keys);
+        config(['passport.private_key' => '-----BEGIN PRIVATE KEY-----']);
+        $oauth = database_path('migrations/2020_01_01_000000_create_oauth_clients_table.php');
+        File::put($oauth, '<?php');
+        $authConfig = config_path('auth.php');
+        $authConfigBefore = file_get_contents($authConfig);
+
+        try {
+            $this->artisan('authentication:install')
+                ->expectsConfirmation('Are you using stancl/tenancy for multi-tenancy?', 'no')
+                ->expectsOutputToContain('Passport keys already exist')
+                ->expectsOutputToContain('passport:client --personal')
+                ->assertSuccessful();
+
+            $this->assertSame([], File::files($keys));
+        } finally {
+            Passport::$keyPath = null;
+            File::deleteDirectory($keys);
+            File::delete($oauth);
+            File::delete(config_path('authentication.php'));
+            $this->deletePublishedPackageMigrations();
+            file_put_contents($authConfig, $authConfigBefore);
+        }
+    }
+
+    public function test_first_tenancy_install_keeps_existing_passport_keys(): void
+    {
+        $keys = sys_get_temp_dir().'/auth-install-keys-'.uniqid();
+        File::ensureDirectoryExists($keys);
+        File::put($keys.'/oauth-private.key', 'PRIVATE');
+        File::put($keys.'/oauth-public.key', 'PUBLIC');
+        Passport::loadKeysFrom($keys);
+        $authConfig = config_path('auth.php');
+        $authConfigBefore = file_get_contents($authConfig);
+        $passportConfig = config_path('passport.php');
+        $hadPassportConfig = file_exists($passportConfig);
+
+        try {
+            $this->artisan('authentication:install')
+                ->expectsConfirmation('Are you using stancl/tenancy for multi-tenancy?', 'yes')
+                ->expectsOutputToContain('Passport keys already exist')
+                ->assertSuccessful();
+
+            $this->assertSame('PRIVATE', file_get_contents($keys.'/oauth-private.key'));
+            $this->assertSame([], glob(database_path('migrations/*create_oauth_*')), 'Passport migrations live in migrations/tenant');
+        } finally {
+            Passport::$keyPath = null;
+            File::deleteDirectory($keys);
+            File::deleteDirectory(database_path('migrations/tenant'));
+            File::delete(config_path('authentication.php'));
+            $hadPassportConfig || File::delete($passportConfig);
+            $this->deletePublishedPackageMigrations();
+            file_put_contents($authConfig, $authConfigBefore);
+        }
+    }
+
+    private function deletePublishedPackageMigrations(): void
+    {
+        foreach (File::files(__DIR__.'/../../database/migrations') as $file) {
+            File::delete(database_path('migrations/'.$file->getFilename()));
         }
     }
 
