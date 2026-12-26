@@ -6,7 +6,7 @@ All notable changes to this package are documented here ([Keep a Changelog](http
 
 ### Breaking
 See [UPGRADE.md](UPGRADE.md#from-2x-to-30).
-- Requires `elgibor-solution/laravel-support` ^1.0 and Laravel 12 or 13 (Laravel 11 dropped; PHP ^8.3 unchanged).
+- Requires `elgibor-solution/laravel-support` ^1.1 and Laravel 12 or 13 (Laravel 11 dropped; PHP ^8.3 unchanged).
 - Routes config: `routes.{enabled, prefix, middleware}` (defaults `true`, `api`, `['api']`) replaces the top-level
   `middleware` key; the never-read `prefix` key is removed. Every package path is now relative to `routes.prefix`;
   default URLs, route names and middleware are unchanged.

@@ -29,6 +29,9 @@ class AuthenticationServiceProvider extends ServiceProvider
             __DIR__.'/../../config/authentication.php', 'authentication'
         );
 
+        // Old config only warns while authentication:install runs (so the app can be fixed); throws elsewhere.
+        LegacyConfig::installCommand('authentication', 'authentication:install');
+
         // Default second factor when laravel-2fa is installed; apps may bind their own.
         if (class_exists(TwoFAService::class)) {
             $this->app->bindIf(TwoFactorProvider::class, fn ($app) => new Laravel2FAProvider($app->make(TwoFAService::class)));

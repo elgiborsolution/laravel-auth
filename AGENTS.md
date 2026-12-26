@@ -14,7 +14,7 @@ php artisan authentication:sync-permissions   # creates permission rows for this
 - Publish tags: `authentication-config` (config/authentication.php), `authentication-migrations`, `authentication-routes` (copies routes/api.php to routes/auth-api.php; the package still loads its own routes).
 - Migrations are auto-loaded (`loadMigrationsFrom`) and also publishable.
 - Requires an `api` guard using the `passport` driver in config/auth.php, and the app User model using `Laravel\Passport\HasApiTokens` and `ElgiborSolution\Authentication\Traits\HasCustomRole` (the install command does both when it can).
-- Requires `elgibor-solution/laravel-support` ^1.0 (routes via `PackageRoutes::api()`, optional envelope, `LegacyConfig`); Laravel 12/13, PHP ^8.3.
+- Requires `elgibor-solution/laravel-support` ^1.1 (routes via `PackageRoutes::api()`, optional envelope, `LegacyConfig`); Laravel 12/13, PHP ^8.3.
 - Keep Passport's password grant disabled: it would bypass `POST /api/login`, its listeners and two-factor login.
 
 ## Public API

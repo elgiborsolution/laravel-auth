@@ -46,7 +46,7 @@ Build secure, scalable API authentication processes with built-in role & permiss
 
 - PHP ≥ 8.3
 - Laravel 12.x or 13.x
-- `elgibor-solution/laravel-support` ^1.0 (installed automatically)
+- `elgibor-solution/laravel-support` ^1.1 (installed automatically)
 - Database MySQL 8+ or PostgreSQL 14+
 
 ---

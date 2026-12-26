@@ -2,7 +2,7 @@
 
 ## From 2.x to 3.0
 
-Requires elgibor-solution/laravel-support ^1.0 (installed automatically), PHP ^8.3, Laravel 12 or 13
+Requires elgibor-solution/laravel-support ^1.1 (installed automatically), PHP ^8.3, Laravel 12 or 13
 (Laravel 11 is no longer supported). Default URLs, route names, middleware and response bodies do not change.
 
 ### Config

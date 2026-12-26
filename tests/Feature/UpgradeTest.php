@@ -81,7 +81,8 @@ class UpgradeTest extends TestCase
             $this->assertStringContainsString('authentication.prefix', $e->getMessage());
         }
 
-        foreach (['route:cache', 'optimize', 'config:cache', 'queue:work', 'authentication:sync-permissions'] as $command) {
+        // Only this package's declared install command warns, not any other `*:install`.
+        foreach (['route:cache', 'optimize', 'config:cache', 'queue:work', 'authentication:sync-permissions', '2fa:install', 'other:install'] as $command) {
             try {
                 $this->bootProviderAgain(console: true, command: $command);
                 $this->fail("expected LegacyConfigException in {$command}");
@@ -100,6 +101,19 @@ class UpgradeTest extends TestCase
     public function test_routes_block_without_prefix_fails_route_cache_and_registers_nothing_in_maintenance_commands(): void
     {
         config(['authentication.routes' => ['enabled' => true, 'middleware' => ['api']]]);
+
+        foreach (['route:cache', 'other:install'] as $command) {
+            try {
+                $this->bootProviderAgain(console: true, command: $command);
+                $this->fail("{$command} must not run with a route table without the package routes");
+            } catch (LegacyConfigException $e) {
+                $this->assertStringContainsString('authentication.routes.prefix', $e->getMessage());
+            }
+        }
+
+        Log::spy();
+        $this->bootProviderAgain(console: true, command: 'authentication:install');
+        Log::shouldHaveReceived('warning')->once();
 
         try {
             $this->bootProviderAgain(console: true, command: 'route:cache');
