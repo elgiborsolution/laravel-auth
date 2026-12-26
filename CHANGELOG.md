@@ -2,6 +2,40 @@
 
 All notable changes to this package are documented here ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org/)).
 
+## [3.0.0] - 2026-12-26
+
+### Breaking
+See [UPGRADE.md](UPGRADE.md#from-2x-to-30).
+- Requires `elgibor-solution/laravel-support` ^1.1 and Laravel 12 or 13 (Laravel 11 dropped; PHP ^8.3 unchanged).
+- Routes config: `routes.{enabled, prefix, middleware}` (defaults `true`, `api`, `['api']`) replaces the top-level
+  `middleware` key; the never-read `prefix` key is removed. Every package path is now relative to `routes.prefix`;
+  default URLs, route names and middleware are unchanged.
+- `two_factor.path` → `two_factor.uri` (`login/two-factor`) and `two_step_login.tenant_login_path` →
+  `two_step_login.tenant_login_uri` (`tenant-login`), both relative to `routes.prefix`.
+- A customized removed key (`prefix`, `middleware`, `two_factor.path`, `two_step_login.tenant_login_path`) throws
+  `LegacyConfigException` (HTTP, workers, `route:cache`, package commands); maintenance commands
+  (`package:discover`, `vendor:publish`, `config:clear`, `authentication:install`, ...) only warn. Untouched 2.x
+  defaults are inert. A published `routes` block without `prefix` throws the same way.
+- Install command renamed `elgibor-auth:install` → `authentication:install`.
+- Run `config:clear` before `config:cache` when deploying: a 2.x config cache has no `routes` block and throws.
+- The published routes file (`authentication-routes` tag) now uses paths relative to `routes.prefix`; republish it if you load it yourself.
+
+### Added
+- Optional response envelope (`ELGIBOR_RESPONSE_ENVELOPE=true`, laravel-support): `{status, message, data, errors}`
+  on every package route; login / two-factor / tenant login return `data: {token, user, tenants?}` /
+  `data: {token, tenant}`; the 2FA challenge sits in `data`; `?page=` role/permission lists return `data` + `meta`;
+  errors (validation, 401, 403, 404, 500) render as the envelope. Off by default: every response is byte-identical
+  to 2.2.1 (golden tests over every endpoint).
+- `authentication:install --force`; it now also publishes `authentication-config`, is rerun-safe (keeps published
+  files; Passport migrations published once; existing Passport keys never overwritten, also in tenancy mode where 2.x
+  forced `passport:keys --force`; personal access client created only if none exists instead of `passport:install`
+  on every run) and prints the permissions/next steps.
+- `UPGRADE.md`, PHPStan level 5 (`composer analyse`, baseline), Dependabot, CODEOWNERS; CI on PHP 8.3/8.4 ×
+  Laravel 12/13 with PHPStan, README lint and the OpenAPI check.
+
+### Changed
+- OpenAPI spec regenerated: 2xx responses document both the legacy body and the envelope.
+
 ## [2.2.1] - 2026-12-26
 
 ### Changed

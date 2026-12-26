@@ -207,13 +207,13 @@
     "info": {
         "description": "A standalone authentication package using Laravel Passport and Spatie Permission.",
         "title": "elgibor-solution/laravel-authentication",
-        "version": "2.x"
+        "version": "3.x"
     },
     "openapi": "3.1.2",
     "paths": {
         "/api/login": {
             "post": {
-                "description": "The identifier field comes from `authentication.login_fields` (default `email`; `username`\nwhen configured), and every field in `authentication.login_extra_fields` (e.g. `tenant_id`)\nis required too. Users with two-factor enabled get a challenge instead of a token; exchange\nit at `POST /api/login/two-factor`. With two-step login on, the token is a central token\nand `data.tenants` lists the user's tenants.",
+                "description": "The identifier field comes from `authentication.login_fields` (default `email`; `username`\nwhen configured), and every field in `authentication.login_extra_fields` (e.g. `tenant_id`)\nis required too. Users with two-factor enabled get a challenge instead of a token; exchange\nit at `POST /api/login/two-factor` (`authentication.two_factor.uri`). With two-step login on, the token is a central token\nand `data.tenants` lists the user's tenants.",
                 "operationId": "auth.login",
                 "requestBody": {
                     "content": {
@@ -318,12 +318,118 @@
                                                 "method"
                                             ],
                                             "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "properties": {
+                                                        "tenants": {
+                                                            "items": {
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": [
+                                                                            "integer",
+                                                                            "string"
+                                                                        ]
+                                                                    },
+                                                                    "name": {
+                                                                        "type": "string"
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "id",
+                                                                    "name"
+                                                                ],
+                                                                "type": "object"
+                                                            },
+                                                            "type": "array"
+                                                        },
+                                                        "token": {
+                                                            "type": "string"
+                                                        },
+                                                        "user": {
+                                                            "additionalProperties": {},
+                                                            "type": "object"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "token",
+                                                        "user"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "errors": {
+                                                    "type": "null"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "data",
+                                                "errors"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "properties": {
+                                                        "challenge": {
+                                                            "type": "string"
+                                                        },
+                                                        "channel": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "expires_in": {
+                                                            "type": "integer"
+                                                        },
+                                                        "method": {
+                                                            "type": "string"
+                                                        },
+                                                        "two_factor_required": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "two_factor_required",
+                                                        "challenge",
+                                                        "expires_in",
+                                                        "method"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "errors": {
+                                                    "type": "null"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "data",
+                                                "errors"
+                                            ],
+                                            "type": "object"
                                         }
                                     ]
                                 }
                             }
                         },
-                        "description": "Token issued, or a two-factor challenge when the user has 2FA enabled."
+                        "description": "Token issued, or a two-factor challenge when the user has 2FA enabled. Legacy body by default; with ELGIBOR_RESPONSE_ENVELOPE=true the same values sit in the envelope `data` (token inside data)."
                     },
                     "401": {
                         "content": {
@@ -632,7 +738,7 @@
         },
         "/api/login/two-factor": {
             "post": {
-                "description": "Always registered; the path is `authentication.two_factor.path` (default\n`api/login/two-factor`). Challenges are only issued when two-factor login is enabled\n(`authentication.two_factor.enabled`, default `auto`: on when a TwoFactorProvider is bound).",
+                "description": "Always registered; the path is `authentication.two_factor.uri` under `routes.prefix` (default\n`api/login/two-factor`). Challenges are only issued when two-factor login is enabled\n(`authentication.two_factor.enabled`, default `auto`: on when a TwoFactorProvider is bound).",
                 "operationId": "auth.twoFactorLogin",
                 "requestBody": {
                     "content": {
@@ -663,53 +769,114 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "properties": {
-                                        "data": {
+                                    "anyOf": [
+                                        {
                                             "properties": {
-                                                "tenants": {
-                                                    "items": {
-                                                        "properties": {
-                                                            "id": {
-                                                                "type": [
-                                                                    "integer",
-                                                                    "string"
-                                                                ]
+                                                "data": {
+                                                    "properties": {
+                                                        "tenants": {
+                                                            "items": {
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": [
+                                                                            "integer",
+                                                                            "string"
+                                                                        ]
+                                                                    },
+                                                                    "name": {
+                                                                        "type": "string"
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "id",
+                                                                    "name"
+                                                                ],
+                                                                "type": "object"
                                                             },
-                                                            "name": {
-                                                                "type": "string"
-                                                            }
+                                                            "type": "array"
                                                         },
-                                                        "required": [
-                                                            "id",
-                                                            "name"
-                                                        ],
-                                                        "type": "object"
+                                                        "user": {
+                                                            "additionalProperties": {},
+                                                            "type": "object"
+                                                        }
                                                     },
-                                                    "type": "array"
-                                                },
-                                                "user": {
-                                                    "additionalProperties": {},
+                                                    "required": [
+                                                        "user"
+                                                    ],
                                                     "type": "object"
+                                                },
+                                                "token": {
+                                                    "type": "string"
                                                 }
                                             },
                                             "required": [
-                                                "user"
+                                                "token",
+                                                "data"
                                             ],
                                             "type": "object"
                                         },
-                                        "token": {
-                                            "type": "string"
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "properties": {
+                                                        "tenants": {
+                                                            "items": {
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": [
+                                                                            "integer",
+                                                                            "string"
+                                                                        ]
+                                                                    },
+                                                                    "name": {
+                                                                        "type": "string"
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "id",
+                                                                    "name"
+                                                                ],
+                                                                "type": "object"
+                                                            },
+                                                            "type": "array"
+                                                        },
+                                                        "token": {
+                                                            "type": "string"
+                                                        },
+                                                        "user": {
+                                                            "additionalProperties": {},
+                                                            "type": "object"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "token",
+                                                        "user"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "errors": {
+                                                    "type": "null"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "data",
+                                                "errors"
+                                            ],
+                                            "type": "object"
                                         }
-                                    },
-                                    "required": [
-                                        "token",
-                                        "data"
-                                    ],
-                                    "type": "object"
+                                    ]
                                 }
                             }
                         },
-                        "description": "Token issued (same body as a successful `POST /api/login`)."
+                        "description": "Token issued (same body as a successful `POST /api/login`, legacy or envelope)."
                     },
                     "401": {
                         "content": {
@@ -2209,7 +2376,7 @@
         },
         "/api/tenant-login": {
             "post": {
-                "description": "Only registered when `authentication.two_step_login.enabled` is true; the path is\n`authentication.two_step_login.tenant_login_path` (default `api/tenant-login`).\nRequires a valid central token (scope: central) obtained from POST /api/login.\nValidates the user has access to the requested tenant, then issues a\ntenant-scoped token.\n\nRequest body:\n  - tenant_id (string, UUID): the tenant the user wants to switch into\n\nResponse:\n  {\n    \"token\": \"<tenant-scoped-token>\",\n    \"data\": { \"tenant\": { ... } }\n  }",
+                "description": "Only registered when `authentication.two_step_login.enabled` is true; the path is\n`authentication.two_step_login.tenant_login_uri` under `routes.prefix` (default `api/tenant-login`).\nRequires a valid central token (scope: central) obtained from POST /api/login.\nValidates the user has access to the requested tenant, then issues a\ntenant-scoped token.\n\nRequest body:\n  - tenant_id (string, UUID): the tenant the user wants to switch into\n\nResponse:\n  {\n    \"token\": \"<tenant-scoped-token>\",\n    \"data\": { \"tenant\": { ... } }\n  }",
                 "operationId": "auth.tenantLogin",
                 "requestBody": {
                     "content": {
@@ -2235,32 +2402,72 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "properties": {
-                                        "data": {
+                                    "anyOf": [
+                                        {
                                             "properties": {
-                                                "tenant": {
-                                                    "additionalProperties": {},
+                                                "data": {
+                                                    "properties": {
+                                                        "tenant": {
+                                                            "additionalProperties": {},
+                                                            "type": "object"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "tenant"
+                                                    ],
                                                     "type": "object"
+                                                },
+                                                "token": {
+                                                    "type": "string"
                                                 }
                                             },
                                             "required": [
-                                                "tenant"
+                                                "token",
+                                                "data"
                                             ],
                                             "type": "object"
                                         },
-                                        "token": {
-                                            "type": "string"
+                                        {
+                                            "properties": {
+                                                "data": {
+                                                    "properties": {
+                                                        "tenant": {
+                                                            "additionalProperties": {},
+                                                            "type": "object"
+                                                        },
+                                                        "token": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "token",
+                                                        "tenant"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "errors": {
+                                                    "type": "null"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "status",
+                                                "message",
+                                                "data",
+                                                "errors"
+                                            ],
+                                            "type": "object"
                                         }
-                                    },
-                                    "required": [
-                                        "token",
-                                        "data"
-                                    ],
-                                    "type": "object"
+                                    ]
                                 }
                             }
                         },
-                        "description": "Tenant-scoped token issued."
+                        "description": "Tenant-scoped token issued (legacy body; envelope: `data` = {token, tenant})."
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"

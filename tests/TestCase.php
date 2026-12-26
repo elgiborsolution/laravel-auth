@@ -3,6 +3,7 @@
 namespace ElgiborSolution\Authentication\Tests;
 
 use ElgiborSolution\Authentication\Providers\AuthenticationServiceProvider;
+use ElgiborSolution\Support\SupportServiceProvider;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use ElgiborSolution\Authentication\Traits\HasCustomRole;
 use Orchestra\Testbench\TestCase as BaseTestCase;
@@ -11,7 +12,7 @@ class TestCase extends BaseTestCase
 {
     protected function getPackageProviders($app)
     {
-        return [AuthenticationServiceProvider::class];
+        return [SupportServiceProvider::class, AuthenticationServiceProvider::class];
     }
 
     protected function defineEnvironment($app)

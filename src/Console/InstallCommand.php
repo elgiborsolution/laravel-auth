@@ -2,18 +2,24 @@
 
 namespace ElgiborSolution\Authentication\Console;
 
+use ElgiborSolution\Support\Console\InstallsPackage;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Laravel\Passport\Passport;
 
 class InstallCommand extends Command
 {
+    use InstallsPackage;
+
     /**
      * The name and signature of the console command.
      *
      * @var string
      */
-    protected $signature = 'elgibor-auth:install';
+    protected $signature = 'authentication:install {--force : Overwrite already published files}';
 
     /**
      * The console command description.
@@ -34,38 +40,12 @@ class InstallCommand extends Command
         // Ask for Tenancy
         $isTenancy = $this->confirm('Are you using stancl/tenancy for multi-tenancy?', false);
 
-        // 1. Publish Migrations
-        $this->info('1. Publishing Package Migrations...');
-        Artisan::call('vendor:publish', ['--tag' => 'authentication-migrations'], $this->getOutput());
+        // 1. Publish config + migrations (existing files are kept unless --force)
+        $this->info('1. Publishing package config and migrations...');
+        $this->publishTags(['authentication-config', 'authentication-migrations']);
 
-        if ($isTenancy) {
-            $this->info('1b. Publishing Passport Migrations...');
-            Artisan::call('vendor:publish', ['--tag' => 'passport-migrations'], $this->getOutput());
-
-            $this->info('1c. Moving migrations to database/migrations/tenant...');
-            $migrationPath = database_path('migrations');
-            $tenantPath = database_path('migrations/tenant');
-            
-            if (!File::exists($tenantPath)) {
-                File::makeDirectory($tenantPath, 0755, true);
-            }
-            
-            $files = File::files($migrationPath);
-            foreach ($files as $file) {
-                $filename = $file->getFilename();
-                // Move Passport migrations to tenant migrations
-                if (strpos($filename, 'create_oauth_') !== false) {
-                    File::move($file->getPathname(), $tenantPath . '/' . $filename);
-                }
-            }
-
-            $this->info('2. Generating Passport Keys (Tenancy Mode)...');
-            Artisan::call('passport:keys', ['--force' => true], $this->getOutput());
-            
-        } else {
-            $this->info('2. Installing Laravel Passport (Central Mode)...');
-            Artisan::call('passport:install', [], $this->getOutput());
-        }
+        // 2. Passport. Rerun-safe: every step is skipped when already done; keys are never overwritten.
+        $this->setUpPassport($isTenancy);
 
         // 3. Update auth.php config
         $this->info('3. Configuring API Guard in config/auth.php...');
@@ -76,6 +56,11 @@ class InstallCommand extends Command
         $this->updateUserModel();
 
         $this->info('Setup Completed Successfully!');
+        $this->permissionsHint('authentication');
+        $this->nextSteps([
+            'php artisan migrate',
+            'php artisan authentication:sync-permissions (creates the permissions listed in config/authentication.php and every package config)',
+        ]);
         
         if ($isTenancy) {
             $this->warn("\n[IMPORTANT] Since you are using stancl/tenancy, you MUST run:");
@@ -86,6 +71,73 @@ class InstallCommand extends Command
         }
         
         return 0;
+    }
+
+    /**
+     * Passport migrations, keys and (central mode) the personal access client, each only once.
+     * Replaces `passport:install`, which republishes migrations and creates a new client on every run.
+     */
+    protected function setUpPassport(bool $isTenancy): void
+    {
+        $tenantPath = database_path('migrations/tenant');
+
+        if ($this->publishedMigrationExists('create_oauth_clients_table.php')
+            || (glob($tenantPath.'/*create_oauth_clients_table.php') ?: []) !== []) {
+            $this->info('2a. Passport migrations already published, skipping.');
+        } else {
+            $this->info('2a. Publishing Passport config and migrations...');
+            Artisan::call('vendor:publish', ['--tag' => 'passport-config'], $this->getOutput());
+            Artisan::call('vendor:publish', ['--tag' => 'passport-migrations'], $this->getOutput());
+
+            if ($isTenancy) {
+                $this->info('2b. Moving Passport migrations to database/migrations/tenant...');
+                File::ensureDirectoryExists($tenantPath, 0755);
+                foreach (File::files(database_path('migrations')) as $file) {
+                    if (str_contains($file->getFilename(), 'create_oauth_')) {
+                        File::move($file->getPathname(), $tenantPath.'/'.$file->getFilename());
+                    }
+                }
+            }
+        }
+
+        if (config('passport.private_key') || file_exists(Passport::keyPath('oauth-private.key'))) {
+            $this->info('2c. Passport keys already exist, skipping (never overwritten).');
+        } else {
+            $this->info('2c. Generating Passport keys...');
+            Artisan::call('passport:keys', [], $this->getOutput());
+        }
+
+        if ($isTenancy) {
+            return; // personal access clients live in each tenant database (see the warning below)
+        }
+
+        $hasClient = $this->personalAccessClientExists();
+        if ($hasClient === true) {
+            $this->info('2d. Personal access client already exists, skipping.');
+        } elseif ($hasClient === null) {
+            $this->warn('2d. oauth_clients table not found: run `php artisan migrate`, then `php artisan passport:client --personal`.');
+        } else {
+            $this->info('2d. Creating the personal access client...');
+            Artisan::call('passport:client', ['--personal' => true, '--name' => config('app.name')], $this->getOutput());
+        }
+    }
+
+    /** true/false, or null when the clients table is not there yet (not migrated / no database). */
+    protected function personalAccessClientExists(): ?bool
+    {
+        try {
+            $table = Passport::client()->getTable();
+            if (! Schema::hasTable($table)) {
+                return null;
+            }
+
+            // Passport 12: personal_access_client flag; Passport 13: grant_types JSON list.
+            return Schema::hasColumn($table, 'personal_access_client')
+                ? DB::table($table)->where('personal_access_client', true)->where('revoked', false)->exists()
+                : DB::table($table)->where('grant_types', 'like', '%personal_access%')->where('revoked', false)->exists();
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     protected function updateAuthConfig()

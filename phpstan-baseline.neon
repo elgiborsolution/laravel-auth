@@ -1,0 +1,115 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Access to an undefined property Illuminate\\Foundation\\Auth\\User\:\:\$password\.$#'
+			identifier: property.notFound
+			count: 2
+			path: src/Http/Controllers/AuthController.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Foundation\\Auth\\User\:\:\$password_changed_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: src/Http/Controllers/AuthController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Foundation\\Auth\\User\:\:createToken\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/Http/Controllers/AuthController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Foundation\\Auth\\User\:\:token\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/Http/Controllers/AuthController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Foundation\\Auth\\User\:\:tokenCan\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/Http/Controllers/AuthController.php
+
+		-
+			message: '#^Class App\\Models\\User not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: src/Http/Controllers/AuthController.php
+
+		-
+			message: '#^Access to an undefined property ElgiborSolution\\Authentication\\Models\\Permission\|Illuminate\\Database\\Eloquent\\Collection\<int, ElgiborSolution\\Authentication\\Models\\Permission\>\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 2
+			path: src/Http/Controllers/PermissionController.php
+
+		-
+			message: '#^Access to an undefined property ElgiborSolution\\Authentication\\Models\\Role\|Illuminate\\Database\\Eloquent\\Collection\<int, ElgiborSolution\\Authentication\\Models\\Role\>\:\:\$can_delete\.$#'
+			identifier: property.notFound
+			count: 1
+			path: src/Http/Controllers/RoleController.php
+
+		-
+			message: '#^Access to an undefined property ElgiborSolution\\Authentication\\Models\\Role\|Illuminate\\Database\\Eloquent\\Collection\<int, ElgiborSolution\\Authentication\\Models\\Role\>\:\:\$is_active\.$#'
+			identifier: property.notFound
+			count: 1
+			path: src/Http/Controllers/RoleController.php
+
+		-
+			message: '#^Relation ''permissions'' is not found in ElgiborSolution\\Authentication\\Models\\Role model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: src/Http/Controllers/RoleController.php
+
+		-
+			message: '#^Relation ''users'' is not found in ElgiborSolution\\Authentication\\Models\\Role model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: src/Http/Controllers/RoleController.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Foundation\\Auth\\User\:\:token\(\)\.$#'
+			identifier: method.notFound
+			count: 2
+			path: src/Http/Resources/UserResource.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Foundation\\Auth\\User\:\:tokenCan\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/Http/Resources/UserResource.php
+
+		-
+			message: '#^PHPDoc type array\<int, string\> of property ElgiborSolution\\Authentication\\Models\\Permission\:\:\$fillable is not covariant with PHPDoc type list\<string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$fillable\.$#'
+			identifier: property.phpDocType
+			count: 1
+			path: src/Models/Permission.php
+
+		-
+			message: '#^Access to an undefined property ElgiborSolution\\Authentication\\Models\\Role\:\:\$users\.$#'
+			identifier: property.notFound
+			count: 1
+			path: src/Models/Role.php
+
+		-
+			message: '#^PHPDoc type array\<int, string\> of property ElgiborSolution\\Authentication\\Models\\Role\:\:\$fillable is not covariant with PHPDoc type list\<string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$fillable\.$#'
+			identifier: property.phpDocType
+			count: 1
+			path: src/Models/Role.php
+
+		-
+			message: '#^PHPDoc type array\<int, string\> of property ElgiborSolution\\Authentication\\Models\\User\:\:\$fillable is not covariant with PHPDoc type list\<string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$fillable\.$#'
+			identifier: property.phpDocType
+			count: 1
+			path: src/Models/User.php
+
+		-
+			message: '#^PHPDoc type array\<int, string\> of property ElgiborSolution\\Authentication\\Models\\User\:\:\$hidden is not covariant with PHPDoc type list\<string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$hidden\.$#'
+			identifier: property.phpDocType
+			count: 1
+			path: src/Models/User.php
+
+		-
+			message: '#^Trait ElgiborSolution\\Authentication\\Traits\\HasCustomRole is used zero times and is not analysed\.$#'
+			identifier: trait.unused
+			count: 1
+			path: src/Traits/HasCustomRole.php

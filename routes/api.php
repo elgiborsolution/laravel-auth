@@ -6,39 +6,41 @@ use ElgiborSolution\Authentication\Http\Controllers\RoleController;
 use ElgiborSolution\Authentication\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('api/login', [AuthController::class, 'login'])
+// Loaded inside PackageRoutes::api('authentication'): paths are relative to
+// authentication.routes.prefix (default `api`), group middleware = routes.middleware.
+
+Route::post('login', [AuthController::class, 'login'])
     ->middleware(array_filter([config('authentication.login_throttle') ? 'throttle:'.config('authentication.login_throttle') : null]));
-Route::post(config('authentication.two_factor.path', 'api/login/two-factor'), [AuthController::class, 'twoFactorLogin'])
+Route::post(config('authentication.two_factor.uri', 'login/two-factor'), [AuthController::class, 'twoFactorLogin'])
     ->middleware('throttle:authentication-two-factor');
 
 Route::middleware('auth:api')->group(function () {
     // Auth
-    Route::post('api/logout', [AuthController::class, 'logout']);
-    Route::get('api/me', [AuthController::class, 'me']);
-    Route::post('api/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
+    Route::post('logout', [AuthController::class, 'logout']);
+    Route::get('me', [AuthController::class, 'me']);
+    Route::post('reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
     // Two-Step Login: step 2 (tenant login) — only registered when enabled
     if (config('authentication.two_step_login.enabled', false)) {
         Route::post(
-            config('authentication.two_step_login.tenant_login_path', 'api/tenant-login'),
+            config('authentication.two_step_login.tenant_login_uri', 'tenant-login'),
             [AuthController::class, 'tenantLogin']
         );
-
     }
 
     // Roles & permissions (read)
-    Route::apiResource('api/roles', RoleController::class)->only(['index', 'show']);
-    Route::apiResource('api/permissions', PermissionController::class)->only(['index']);
+    Route::apiResource('roles', RoleController::class)->only(['index', 'show']);
+    Route::apiResource('permissions', PermissionController::class)->only(['index']);
 
     // Administration: each route needs the configured Module.Resource.Action permission
     $can = fn (string $key) => 'can:'.config('authentication.permissions.'.$key);
 
-    Route::post('api/user/{uuid}/reset-password', [AuthController::class, 'resetOtherUserPassword'])->middleware($can('users_reset_password'));
-    Route::get('api/user/password-status/{uuid}', [UserController::class, 'passwordStatus'])->middleware($can('users_view'));
+    Route::post('user/{uuid}/reset-password', [AuthController::class, 'resetOtherUserPassword'])->middleware($can('users_reset_password'));
+    Route::get('user/password-status/{uuid}', [UserController::class, 'passwordStatus'])->middleware($can('users_view'));
 
-    Route::post('api/roles', [RoleController::class, 'store'])->middleware($can('roles_create'));
-    Route::match(['put', 'patch'], 'api/roles/{role}', [RoleController::class, 'update'])->middleware($can('roles_edit'));
-    Route::put('api/roles/status/{id}', [RoleController::class, 'status'])->middleware($can('roles_edit'));
-    Route::delete('api/roles/{role}', [RoleController::class, 'destroy'])->middleware($can('roles_delete'));
-    Route::patch('api/permissions/{id}/toggle-status', [PermissionController::class, 'toggleStatus'])->middleware($can('permissions_edit'));
+    Route::post('roles', [RoleController::class, 'store'])->middleware($can('roles_create'));
+    Route::match(['put', 'patch'], 'roles/{role}', [RoleController::class, 'update'])->middleware($can('roles_edit'));
+    Route::put('roles/status/{id}', [RoleController::class, 'status'])->middleware($can('roles_edit'));
+    Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware($can('roles_delete'));
+    Route::patch('permissions/{id}/toggle-status', [PermissionController::class, 'toggleStatus'])->middleware($can('permissions_edit'));
 });

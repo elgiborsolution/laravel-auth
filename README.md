@@ -22,6 +22,10 @@ Build secure, scalable API authentication processes with built-in role & permiss
 - [API Reference](#api-reference)
   - [Public Authentication Routes](#public-authentication-routes)
   - [Authorization Admin Routes](#authorization-admin-routes)
+- [Permissions](#permissions)
+- [Events](#events)
+- [Testing](#testing)
+- [Upgrading](#upgrading)
 
 ---
 
@@ -41,7 +45,8 @@ Build secure, scalable API authentication processes with built-in role & permiss
 ## Requirements
 
 - PHP ≥ 8.3
-- Laravel 11.x, 12.x or 13.x (CI tests 12 and 13)
+- Laravel 12.x or 13.x
+- `elgibor-solution/laravel-support` ^1.1 (installed automatically)
 - Database MySQL 8+ or PostgreSQL 14+
 
 ---
@@ -59,15 +64,18 @@ composer require elgibor-solution/laravel-authentication
 Instead of configuring migrations and settings manually, run this automation command:
 
 ```bash
-php artisan elgibor-auth:install
+php artisan authentication:install           # --force overwrites already published files
 ```
 
 **The wizard will automatically:**
-1. Publish all migration files (`roles`, `permissions` tables, etc.).
+1. Publish `config/authentication.php` and all migration files (`roles`, `permissions` tables, etc.); existing files are kept unless `--force`.
 2. Ask if you are using `stancl/tenancy`. (If yes, it smartly moves migrations to the `tenant/` directory and generates keys securely).
-3. Install Passport encryption keys (`php artisan passport:install` or `passport:keys`).
+3. Publish Passport's migrations and generate its keys when missing; in central mode create the personal access client when none exists.
 4. Update your `config/auth.php` file by injecting the `api` guard.
 5. Automatically append the necessary traits into your project's `app/Models/User.php` model.
+6. Print the next steps (`php artisan migrate`, `php artisan authentication:sync-permissions`).
+
+It is safe to rerun: Passport migrations are published once, existing Passport keys (`oauth-private.key` or `passport.private_key`) are never overwritten, and a personal access client is created only when none exists.
 
 ### 3. Publish Configuration (Optional)
 To customize the flexibility of this package, publish the configuration file to your application's root directory:
@@ -86,11 +94,13 @@ The full configuration lives in `config/authentication.php`. Below are the most 
 ```php
 // config/authentication.php
 return [
-    // DEPRECATED, not read (removed next major): routes are registered at fixed paths under /api
-    'prefix' => 'api/auth',
-    
-    // Core middleware required for the package to function
-    'middleware' => ['api', 'tenant'],
+    // Every package path is relative to routes.prefix (/api/login, /api/me, /api/roles, ...).
+    // Protected routes also get auth:api in code. 'enabled' => false registers no routes.
+    'routes' => [
+        'enabled' => true,
+        'prefix' => 'api',
+        'middleware' => ['api', 'tenant'],
+    ],
 
     // Require extra fields during login (e.g., 'tenant_id' for single-db tenancy)
     'login_extra_fields' => [],
@@ -101,10 +111,54 @@ return [
     // Toggle tenant data in the `/me` response
     'two_step_login' => [
         'enabled' => false,
+        'tenant_login_uri' => 'tenant-login',   // relative to routes.prefix
         'include_tenant_in_response' => true,
+    ],
+
+    'two_factor' => [
+        'uri' => 'login/two-factor',            // relative to routes.prefix
     ],
 ];
 ```
+
+### Responses (`ELGIBOR_RESPONSE_ENVELOPE`)
+
+Off by default: every route answers exactly as in 2.x (frontends keep working). Set
+`ELGIBOR_RESPONSE_ENVELOPE=true` (config `elgibor.responses.envelope`, from elgibor-solution/laravel-support,
+one switch for every Elgibor package in the app) to get `{status, message, data, errors}` on every package route:
+
+```diff
+  POST /api/login
+- {"token": "eyJ...", "data": {"user": {...}, "tenants": [...]}}
++ {"status": 200, "message": "OK", "data": {"token": "eyJ...", "user": {...}, "tenants": [...]}, "errors": null}
+
+  POST /api/login (2FA user)
+- {"two_factor_required": true, "challenge": "...", "expires_in": 300, "method": "totp"}
++ {"status": 200, "message": "OK", "data": {"two_factor_required": true, "challenge": "...", "expires_in": 300, "method": "totp"}, "errors": null}
+
+  POST /api/tenant-login
+- {"token": "eyJ...", "data": {"tenant": {...}}}
++ {"status": 200, "message": "OK", "data": {"token": "eyJ...", "tenant": {...}}, "errors": null}
+
+  GET /api/me (and every other {status, message, data} body)
+- {"status": 200, "message": "User information retrieved successfully", "data": {...}}
++ {"status": 200, "message": "User information retrieved successfully", "data": {...}, "errors": null}
+
+  GET /api/roles?page=1
+- {"status": 200, "message": "Roles retrieved successfully", "data": {"current_page": 1, "data": [...], "total": 42, ...}}
++ {"status": 200, "message": "Roles retrieved successfully", "data": [...], "errors": null, "meta": {"current_page": 1, "per_page": 15, "total": 42, "last_page": 3}}
+
+  GET /api/roles/999
+- {"status": 404, "message": null, "errors": "Role not found", "data": null}
++ {"status": 404, "message": "Role not found", "data": null, "errors": null}
+
+  GET /api/me without a token
+- {"message": "Unauthenticated."}
++ {"status": 401, "message": "Unauthenticated.", "data": null, "errors": null}
+```
+
+Field errors keep their map in `errors` (`{"status": 422, "message": "Validation Error", "data": null, "errors": {"email": [...]}}`);
+unhandled exceptions answer `{"status": 500, "message": "Server error.", ...}` unless `app.debug`. Your own routes are not affected.
 
 ---
 
@@ -113,7 +167,7 @@ return [
 This package is designed to work seamlessly with `stancl/tenancy` for database-per-tenant isolation. 
 
 ### Automated Integration
-If you run `php artisan elgibor-auth:install` and select **"Yes"** for `stancl/tenancy`:
+If you run `php artisan authentication:install` and select **"Yes"** for `stancl/tenancy`:
 - The package will automatically move `oauth_*` migrations into `database/migrations/tenant/` (roles and permissions migrations remain in the central database).
 - It will generate central Passport keys without forcing client creation on the central DB.
 
@@ -128,10 +182,10 @@ In Laravel 11, you must ensure the tenant *middleware* is registered in your app
 ```
 
 ### 2. Configure Package Middleware
-Ensure the `tenant` middleware is injected into the package's configuration:
+Ensure the `tenant` middleware is injected into the package's route group:
 ```php
 // config/authentication.php
-'middleware' => ['api', 'tenant'],
+'routes' => ['enabled' => true, 'prefix' => 'api', 'middleware' => ['api', 'tenant']],
 ```
 
 ### 3. Tenant Client Generation
@@ -301,13 +355,13 @@ $this->app->bind(TwoFactorProvider::class, MyTwoFactor::class);
 | `enabled` | `'auto'` | `'auto'`: on when a `TwoFactorProvider` is bound (laravel-2fa installed or your own). `true`: required (errors if no provider). `false`: off. |
 | `challenge_ttl` | `300` | Seconds a challenge is valid. |
 | `max_attempts` | `5` | Wrong codes before the challenge is discarded. |
-| `path` | `'api/login/two-factor'` | Verification route (rate limiter `authentication-two-factor`). |
+| `uri` | `'login/two-factor'` | Verification route, relative to `routes.prefix` (rate limiter `authentication-two-factor`). |
 
 ---
 
 ## API Reference
 
-Machine-readable spec: [`docs/openapi.json`](docs/openapi.json) (OpenAPI 3.1, generated by `composer openapi`; each operation lists its required permission in `x-permission`). Paths use the default config values (`two_factor.path`, `two_step_login.tenant_login_path`); the spec includes `POST /api/tenant-login`, which is absent at runtime unless `two_step_login.enabled` is true.
+Machine-readable spec: [`docs/openapi.json`](docs/openapi.json) (OpenAPI 3.1, generated by `composer openapi`; each operation lists its required permission in `x-permission`). Paths use the default config values (`routes.prefix` = `api`, `two_factor.uri`, `two_step_login.tenant_login_uri`); 2xx responses list the legacy body and the envelope. The spec includes `POST /api/tenant-login`, which is absent at runtime unless `two_step_login.enabled` is true.
 
 ### Public Authentication Routes
 These routes are public (no token).
@@ -326,7 +380,7 @@ These routes require the `auth:api` middleware.
 | **POST** | `/api/logout` | Revoke the current access token | — *(Requires Authorization Header)* |
 
 ### Authorization Admin Routes
-Paths are under `/api` (e.g. `/api/roles`). All routes require the `auth:api` middleware. Routes marked with a permission also
+Paths are under `routes.prefix` (default `/api`, e.g. `/api/roles`). All routes require the `auth:api` middleware. Routes marked with a permission also
 require it (see [Permissions](#permissions)); without it they return `403`.
 
 | Method | Endpoint | Description | Ability |
@@ -345,7 +399,7 @@ require it (see [Permissions](#permissions)); without it they return `403`.
 `POST /reset-password` (change your own password) now requires `current_password`
 in addition to `password` and `password_confirmation`.
 
-### Permissions
+## Permissions
 
 Permission names have **three PascalCase segments: `Module.Resource.Action`**, for example
 `System.Users.Edit`, `Inventory.Items.Create`, `Accounting.Journals.Post`.
@@ -365,7 +419,7 @@ This package's admin routes use (names configurable in `config/authentication.ph
 | `System.Roles.Create` / `Edit` / `Delete` | Manage roles (Edit also covers role status) |
 | `System.Permissions.Edit` | Toggle a permission active/inactive |
 
-#### Syncing permissions from every package
+### Syncing permissions from every package
 
 After installing or upgrading **any** package, run one command to create the missing permission rows, then attach them to roles:
 
@@ -398,19 +452,27 @@ Treat `System.Roles.Edit` / `System.Roles.Create` and `System.Users.ResetPasswor
 
 `POST /api/login` is rate limited by `login_throttle` (default `5,1`: 5 attempts per minute per IP, successful ones included). Behind a load balancer or reverse proxy, configure Laravel's trusted proxies, or every user shares the proxy's IP and its limit.
 
-#### Deprecated: `authentication.prefix`
+## Events
 
-The `prefix` config key (`'api/auth'`) has never been applied to the routes, which are registered at fixed
-paths under `/api`. Wiring it in would move every route to `/api/auth/*`, so it is deprecated instead and will
-be removed in the next major version. You can remove it from your published config; route paths are not
-configurable (except `two_factor.path` and `two_step_login.tenant_login_path`).
+- `ElgiborSolution\Authentication\Events\UserAuthenticated` (`$user`, `$request`): dispatched synchronously right
+  before a token is issued (after the password, or after the 2FA code for 2FA users). A listener returning `false`, a
+  string or an array cancels the login with a `401` (see [Custom Login Validation](#advanced-custom-login-validation)).
 
-#### Upgrading from v1.x
+## Testing
 
-Before v2 every logged-in user could reset any user's password and edit roles/permissions.
-After upgrading:
+```bash
+composer test            # PHPUnit (Orchestra Testbench)
+composer analyse         # PHPStan level 5
+composer openapi:check   # docs/openapi.json up to date
+```
 
-1. Run `php artisan authentication:sync-permissions` and attach the `System.*` permissions above to your admin role, or the admin screens get `403`.
-2. Rename existing permissions to `Module.Resource.Action` if you want them to work with `can:` / `@can` (old names keep working with `hasPermissionTo()`).
-3. Update "change password" forms to send `current_password`.
-4. Two-factor login: users with 2FA enabled (laravel-2fa installed, or your own `TwoFactorProvider`) no longer get a token from `POST /api/login`. Frontends must handle `two_factor_required: true` by asking for the code and calling `POST /api/login/two-factor` (see [Two-factor login](#two-factor-login)). Set `authentication.two_factor.enabled` to `false` to keep the old behaviour.
+`tests/Feature/LegacyResponsesTest.php` pins every endpoint's 2.x response (envelope off) and its envelope form
+(envelope on). In your app, test login flows with `actingAs($user, 'api')` and bind a fake
+`ElgiborSolution\Authentication\Contracts\TwoFactorProvider` to control two-factor login.
+
+## Upgrading
+
+3.0 moves the route settings into `routes.{enabled, prefix, middleware}`, renames `two_factor.path` /
+`two_step_login.tenant_login_path` to relative `*.uri` keys, renames `elgibor-auth:install` to
+`authentication:install` and drops Laravel 11. Default URLs and responses are unchanged. Step by step (also 1.x → 2.0):
+[UPGRADE.md](UPGRADE.md).

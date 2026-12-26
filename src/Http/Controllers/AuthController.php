@@ -6,6 +6,7 @@ use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Events\UserAuthenticated;
 use ElgiborSolution\Authentication\Http\Resources\UserResource;
 use ElgiborSolution\Authentication\Traits\ApiResponse;
+use ElgiborSolution\Support\Http\ApiResponse as Envelope;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Http\JsonResponse;
@@ -27,13 +28,13 @@ class AuthController extends Controller
      * The identifier field comes from `authentication.login_fields` (default `email`; `username`
      * when configured), and every field in `authentication.login_extra_fields` (e.g. `tenant_id`)
      * is required too. Users with two-factor enabled get a challenge instead of a token; exchange
-     * it at `POST /api/login/two-factor`. With two-step login on, the token is a central token
+     * it at `POST /api/login/two-factor` (`authentication.two_factor.uri`). With two-step login on, the token is a central token
      * and `data.tenants` lists the user's tenants.
      *
      * @return JsonResponse
      */
     #[BodyParameter('email', 'Login identifier (default `login_fields`); `username` instead when configured.', required: true, type: 'string', format: 'email')]
-    #[Response(200, 'Token issued, or a two-factor challenge when the user has 2FA enabled.', type: 'array{token: string, data: array{user: array<string, mixed>, tenants?: list<array{id: int|string, name: string}>}}|array{two_factor_required: true, challenge: string, expires_in: int, method: string, channel?: string|null}')]
+    #[Response(200, 'Token issued, or a two-factor challenge when the user has 2FA enabled. Legacy body by default; with ELGIBOR_RESPONSE_ENVELOPE=true the same values sit in the envelope `data` (token inside data).', type: 'array{token: string, data: array{user: array<string, mixed>, tenants?: list<array{id: int|string, name: string}>}}|array{two_factor_required: true, challenge: string, expires_in: int, method: string, channel?: string|null}|array{status: int, message: string, data: array{token: string, user: array<string, mixed>, tenants?: list<array{id: int|string, name: string}>}, errors: null}|array{status: int, message: string, data: array{two_factor_required: true, challenge: string, expires_in: int, method: string, channel?: string|null}, errors: null}')]
     public function login(Request $request)
     {
         $loginFields = config('authentication.login_fields', ['email']);
@@ -112,11 +113,11 @@ class AuthController extends Controller
     /**
      * Second login step: exchange a two-factor challenge + code for a token.
      *
-     * Always registered; the path is `authentication.two_factor.path` (default
+     * Always registered; the path is `authentication.two_factor.uri` under `routes.prefix` (default
      * `api/login/two-factor`). Challenges are only issued when two-factor login is enabled
      * (`authentication.two_factor.enabled`, default `auto`: on when a TwoFactorProvider is bound).
      */
-    #[Response(200, 'Token issued (same body as a successful `POST /api/login`).', type: 'array{token: string, data: array{user: array<string, mixed>, tenants?: list<array{id: int|string, name: string}>}}')]
+    #[Response(200, 'Token issued (same body as a successful `POST /api/login`, legacy or envelope).', type: 'array{token: string, data: array{user: array<string, mixed>, tenants?: list<array{id: int|string, name: string}>}}|array{status: int, message: string, data: array{token: string, user: array<string, mixed>, tenants?: list<array{id: int|string, name: string}>}, errors: null}')]
     public function twoFactorLogin(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -241,12 +242,14 @@ class AuthController extends Controller
         Cache::put($key, ['user_id' => $user->getAuthIdentifier(), 'extra' => $extra, 'expires_at' => now()->getTimestamp() + $ttl], $this->challengeCacheTtl());
         Cache::put($key.':attempts', 0, $this->challengeCacheTtl());
 
-        return response()->json(array_merge([
+        $body = array_merge([
             'two_factor_required' => true,
             'challenge' => $challenge,
             'expires_in' => $ttl,
             'method' => $sent === null ? 'totp' : 'self',
-        ], $sent === null ? [] : ['channel' => $sent['channel'] ?? null]), 200);
+        ], $sent === null ? [] : ['channel' => $sent['channel'] ?? null]);
+
+        return Envelope::enabled() ? Envelope::success($body) : response()->json($body, 200);
     }
 
     /**
@@ -287,10 +290,13 @@ class AuthController extends Controller
             }
         }
 
-        return response()->json([
-            'token' => $tokenResult->accessToken,
-            'data' => $responseData,
-        ], 200);
+        // Envelope on: the token moves inside data ({token, user, tenants?}); off: top-level token as in 2.x.
+        return Envelope::enabled()
+            ? Envelope::success(['token' => $tokenResult->accessToken] + $responseData)
+            : response()->json([
+                'token' => $tokenResult->accessToken,
+                'data' => $responseData,
+            ], 200);
     }
 
     /**
@@ -351,7 +357,7 @@ class AuthController extends Controller
      * Handle second-step tenant login (Two-Step Login flow).
      *
      * Only registered when `authentication.two_step_login.enabled` is true; the path is
-     * `authentication.two_step_login.tenant_login_path` (default `api/tenant-login`).
+     * `authentication.two_step_login.tenant_login_uri` under `routes.prefix` (default `api/tenant-login`).
      * Requires a valid central token (scope: central) obtained from POST /api/login.
      * Validates the user has access to the requested tenant, then issues a
      * tenant-scoped token.
@@ -365,7 +371,7 @@ class AuthController extends Controller
      *     "data": { "tenant": { ... } }
      *   }
      */
-    #[Response(200, 'Tenant-scoped token issued.', type: 'array{token: string, data: array{tenant: array<string, mixed>}}')]
+    #[Response(200, 'Tenant-scoped token issued (legacy body; envelope: `data` = {token, tenant}).', type: 'array{token: string, data: array{tenant: array<string, mixed>}}|array{status: int, message: string, data: array{token: string, tenant: array<string, mixed>}, errors: null}')]
     public function tenantLogin(Request $request): JsonResponse
     {
         // Gate: only central tokens (scope: central) may reach step 2
@@ -424,12 +430,14 @@ class AuthController extends Controller
         );
         $tokenResult->token->save();
 
-        return response()->json([
-            'token' => $tokenResult->accessToken,
-            'data' => [
-                'tenant' => $tenant->toArray(),
-            ],
-        ], 200);
+        return Envelope::enabled()
+            ? Envelope::success(['token' => $tokenResult->accessToken, 'tenant' => $tenant->toArray()])
+            : response()->json([
+                'token' => $tokenResult->accessToken,
+                'data' => [
+                    'tenant' => $tenant->toArray(),
+                ],
+            ], 200);
     }
 
     /**

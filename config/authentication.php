@@ -4,30 +4,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Package Route Prefix
+    | Routes
     |--------------------------------------------------------------------------
     |
-    | DEPRECATED, not read, removed in the next major version. The package
-    | routes are registered at fixed paths under /api (e.g. /api/login,
-    | /api/me, /api/logout, /api/roles); applying this value would move them
-    | to /api/auth/*.
+    | Every package path is relative to `prefix` (default `api`: /api/login,
+    | /api/me, /api/roles, ...). `middleware` is the group stack of every
+    | route; protected routes additionally get `auth:api` in code. With
+    | stancl/tenancy add your tenant middleware here (e.g. ['api', 'tenant'])
+    | so the database context switches properly. 'enabled' => false
+    | registers no routes.
     |
     */
 
-    'prefix' => 'api/auth',
-
-    /*
-    |--------------------------------------------------------------------------
-    | Package Route Middleware
-    |--------------------------------------------------------------------------
-    |
-    | This value determines the middleware applied to the authentication routes.
-    | If you are using stancl/tenancy, you can add your tenant middleware
-    | here (e.g., ['api', 'tenant']) so the database context switches properly.
-    |
-    */
-
-    'middleware' => ['api'],
+    'routes' => [
+        'enabled' => true,
+        'prefix' => 'api',
+        'middleware' => ['api'],
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -49,7 +42,7 @@ return [
     | Login Rate Limit
     |--------------------------------------------------------------------------
     |
-    | Laravel "throttle" middleware parameters applied to POST /api/login,
+    | Laravel "throttle" middleware parameters applied to POST {prefix}/login,
     | as "maxAttempts,decayMinutes". Set to null to disable (not recommended).
     |
     */
@@ -133,10 +126,11 @@ return [
     | When enabled:
     |   - Step 1: POST /api/login → returns { token (central), data: { user, tenants[] } }
     |   - Step 2: POST /api/tenant-login → returns { token (tenant-scoped), data: { tenant } }
+    |   (envelope on: { status, message, data: { token, user|tenant, ... }, errors })
     |
     | Options:
     |   enabled                   : bool   — toggle the feature (false = single-step only)
-    |   tenant_login_path          : string — URI path for step 2
+    |   tenant_login_uri           : string — URI of step 2, relative to routes.prefix
     |   include_tenants_on_login   : bool   — include tenant list in step 1 response
     |   include_tenant_in_response : bool   - include tenant relation/object in /me response
     |   tenant_relation            : string — relation method name on User model
@@ -147,7 +141,7 @@ return [
 
     'two_step_login' => [
         'enabled' => false,
-        'tenant_login_path' => 'api/tenant-login',
+        'tenant_login_uri' => 'tenant-login',
         'include_tenants_on_login' => true,
         'include_tenant_in_response' => true,
         'tenant_relation' => 'tenants',
@@ -160,7 +154,7 @@ return [
     |
     | When a user has 2FA enabled, POST /api/login returns a short-lived
     | challenge instead of a token: { two_factor_required, challenge,
-    | expires_in, method }. The client then POSTs { challenge, code } to `path`
+    | expires_in, method }. The client then POSTs { challenge, code } to `uri`
     | to receive the token.
     |
     |   enabled       : 'auto' (on when a TwoFactorProvider is bound, which
@@ -168,7 +162,8 @@ return [
     |                   is installed), true, or false
     |   challenge_ttl : seconds a challenge stays valid
     |   max_attempts  : wrong codes allowed before the challenge is discarded
-    |   path          : URI of the verification route (throttled by login_throttle)
+    |   uri           : URI of the verification route, relative to routes.prefix
+    |                   (throttled per challenge + IP)
     |
     */
 
@@ -176,7 +171,7 @@ return [
         'enabled' => 'auto',
         'challenge_ttl' => 300,
         'max_attempts' => 5,
-        'path' => 'api/login/two-factor',
+        'uri' => 'login/two-factor',
     ],
 
 ];
