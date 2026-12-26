@@ -86,7 +86,7 @@ The full configuration lives in `config/authentication.php`. Below are the most 
 ```php
 // config/authentication.php
 return [
-    // Base URL prefix for all authentication endpoints
+    // Currently not read: routes are registered at fixed paths under /api
     'prefix' => 'api/auth',
     
     // Core middleware required for the package to function
@@ -172,7 +172,7 @@ curl -X POST http://your-app/api/login \
 Retrieve the authenticated user's profile, including their flattened permissions array and, when enabled, the tenant object:
 
 ```bash
-curl http://your-app/api/auth/me \
+curl http://your-app/api/me \
   -H "Authorization: Bearer <your-access-token>"
 ```
 
@@ -180,7 +180,7 @@ curl http://your-app/api/auth/me \
 Create a new role with assigned permissions:
 
 ```bash
-curl -X POST http://your-app/api/auth/roles \
+curl -X POST http://your-app/api/roles \
   -H "Authorization: Bearer <your-access-token>" \
   -H "Content-Type: application/json" \
   -d '{
@@ -308,7 +308,7 @@ $this->app->bind(TwoFactorProvider::class, MyTwoFactor::class);
 ## API Reference
 
 ### Public Authentication Routes
-The login route is public and has '/auth' stripped from the prefix.
+These routes are public (no token).
 
 | Method | Endpoint | Description | Request Body |
 | :--- | :--- | :--- | :--- |
@@ -316,15 +316,15 @@ The login route is public and has '/auth' stripped from the prefix.
 | **POST** | `/api/login/two-factor` | Exchange a two-factor challenge + code for a token | `challenge`, `code` |
 
 ### Protected Authentication Routes
-These routes require the `auth:api` middleware and are prefixed with `/api/auth`.
+These routes require the `auth:api` middleware.
 
 | Method | Endpoint | Description | Request Body |
 | :--- | :--- | :--- | :--- |
-| **GET** | `/api/auth/me` | Get current user profile (with roles/tenant) | — *(Requires Authorization Header)* |
-| **POST** | `/api/auth/logout` | Revoke the current access token | — *(Requires Authorization Header)* |
+| **GET** | `/api/me` | Get current user profile (with roles/tenant) | — *(Requires Authorization Header)* |
+| **POST** | `/api/logout` | Revoke the current access token | — *(Requires Authorization Header)* |
 
 ### Authorization Admin Routes
-All routes require the `auth:api` middleware. Routes marked with a permission also
+Paths are under `/api` (e.g. `/api/roles`). All routes require the `auth:api` middleware. Routes marked with a permission also
 require it (see [Permissions](#permissions)); without it they return `403`.
 
 | Method | Endpoint | Description | Ability |
@@ -363,12 +363,26 @@ This package's admin routes use (names configurable in `config/authentication.ph
 | `System.Roles.Create` / `Edit` / `Delete` | Manage roles (Edit also covers role status) |
 | `System.Permissions.Edit` | Toggle a permission active/inactive |
 
-Create the permission rows (this package's, plus any names you pass), then attach them to roles:
+#### Syncing permissions from every package
+
+After installing or upgrading **any** package, run one command to create the missing permission rows, then attach them to roles:
 
 ```bash
+php artisan authentication:sync-permissions --dry-run   # list what would be created
 php artisan authentication:sync-permissions
-php artisan authentication:sync-permissions Inventory.Items.Create Inventory.Items.Edit
+php artisan authentication:sync-permissions Inventory.Items.Create Inventory.Items.Edit   # extra names
+php artisan authentication:sync-permissions --context=tenant   # context for new rows (default global)
 ```
+
+It collects:
+
+1. `authentication.permissions` (this package's admin permissions);
+2. names passed as arguments;
+3. **auto-discovery** (since 2.1.0): the `permissions` key of every other top-level config (`config('inventory.permissions')`, `config('approval-flow.permissions')`, ...) when it is a list or map of strings. Each string must match `Module.Resource.Action` (`^[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*$`); others are skipped with a warning. A `permissions` key holding anything other than strings (e.g. nested arrays) is not this convention and is ignored.
+
+Invalid names in 1 or 2 fail the command. Existing rows are left untouched, so reruns are safe. Disable discovery with `'permission_discovery' => false` in `config/authentication.php` (then only 1 and 2 are synced).
+
+Package authors: expose your abilities as `'permissions' => ['key' => 'Module.Resource.Action', ...]` in your config file and this command picks them up.
 
 To grant an ability by other means, define a Gate with the same name in your app:
 

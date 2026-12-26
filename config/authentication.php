@@ -82,6 +82,16 @@ return [
         'permissions_edit' => 'System.Permissions.Edit',
     ],
 
+    /*
+    | authentication:sync-permissions also collects the `permissions` list of
+    | every other config file (e.g. config('inventory.permissions')), so one
+    | run after installing any package creates its permissions. Entries not
+    | in Module.Resource.Action format are skipped with a warning.
+    | Set to false to sync only the names above plus names passed on the CLI.
+    */
+
+    'permission_discovery' => true,
+
     'login_fields' => ['email'],
 
     /*
