@@ -7,11 +7,9 @@ return [
     | Package Route Prefix
     |--------------------------------------------------------------------------
     |
-    | This value determines the prefix for the authentication API routes.
-    | By default, it is set to 'api/auth', which means your protected routes
-    | will be accessible at /api/auth/me, /api/auth/logout, etc.
-    | Public routes (like login) will automatically strip the '/auth' part,
-    | e.g. /api/login.
+    | Currently not read: the package routes are registered at fixed paths
+    | under /api (e.g. /api/login, /api/me, /api/logout, /api/roles).
+    | Kept for backward compatibility of published config files.
     |
     */
 
