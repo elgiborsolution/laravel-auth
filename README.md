@@ -378,11 +378,11 @@ It collects:
 
 1. `authentication.permissions` (this package's admin permissions);
 2. names passed as arguments;
-3. **auto-discovery** (since 2.1.0): the `permissions` key of every other top-level config (`config('inventory.permissions')`, `config('approval-flow.permissions')`, ...) when it is a list or map of strings. Each string must match `Module.Resource.Action` (`^[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*$`); others are skipped with a warning. A `permissions` key holding anything other than strings (e.g. nested arrays) is not this convention and is ignored.
+3. **auto-discovery** (since 2.1.0): the `permissions` key of every other top-level config (`config('inventory.permissions')`, `config('approval-flow.permissions')`, ...) flattened recursively, so a list, a map, or a nested map (e.g. laravel-accounting's `['categories' => ['view' => 'Accounting.Categories.View']]`) all work. Every string leaf must match `Module.Resource.Action` (`^[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*$`); others are skipped with a warning. Non-string leaves (booleans, numbers, null) are ignored silently.
 
 Invalid names in 1 or 2 fail the command. Existing rows are left untouched, so reruns are safe. Disable discovery with `'permission_discovery' => false` in `config/authentication.php` (then only 1 and 2 are synced).
 
-Package authors: expose your abilities as `'permissions' => ['key' => 'Module.Resource.Action', ...]` in your config file and this command picks them up.
+Package authors: expose your abilities as `'permissions' => ['key' => 'Module.Resource.Action', ...]` (nesting allowed) in your config file and this command picks them up.
 
 To grant an ability by other means, define a Gate with the same name in your app:
 

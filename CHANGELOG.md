@@ -5,7 +5,7 @@ All notable changes to this package are documented here ([Keep a Changelog](http
 ## [2.1.0] - 2026-12-26
 
 ### Added
-- `authentication:sync-permissions` auto-discovers permissions from every installed package: besides `authentication.permissions` and CLI names it collects the `permissions` key of every top-level config that is a list/map of strings. Strings not matching `Module.Resource.Action` are skipped with a warning.
+- `authentication:sync-permissions` auto-discovers permissions from every installed package: besides `authentication.permissions` and CLI names it collects the `permissions` key of every top-level config, flattened recursively (lists, maps and nested maps such as laravel-accounting's). Non-string leaves are ignored; strings not matching `Module.Resource.Action` are skipped with a warning.
 - `--dry-run` option for `authentication:sync-permissions`: lists what would be created, writes nothing.
 - Config `authentication.permission_discovery` (default `true`) to turn auto-discovery off.
 - `AGENTS.md`, `CLAUDE.md` and `llms.txt` describing the package for developers and AI agents.

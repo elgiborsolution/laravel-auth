@@ -83,7 +83,7 @@ return [
     ],
 
     /*
-    | authentication:sync-permissions also collects the `permissions` list of
+    | authentication:sync-permissions also collects the `permissions` key (nested arrays flattened) of
     | every other config file (e.g. config('inventory.permissions')), so one
     | run after installing any package creates its permissions. Entries not
     | in Module.Resource.Action format are skipped with a warning.

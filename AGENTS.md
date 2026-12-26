@@ -51,7 +51,7 @@ Routes (all paths fixed under `/api`; the `prefix` config key is currently not r
 - `middleware`: route group middleware (default `['api']`; add tenancy middleware here).
 - `login_throttle`: `throttle` params for POST /api/login (default `'5,1'`, null disables).
 - `permissions`: map key => ability guarding this package's admin routes (rename here).
-- `permission_discovery`: `true` (default) makes `sync-permissions` also collect every other config's `permissions` list; `false` = only `authentication.permissions` + CLI names.
+- `permission_discovery`: `true` (default) makes `sync-permissions` also collect every other config's `permissions` key (flattened); `false` = only `authentication.permissions` + CLI names.
 - `login_fields`: identifier fields accepted at login (`email`, `username`).
 - `login_extra_fields`: extra required login fields (e.g. `tenant_id`), carried into 2FA step.
 - `load_relations`: relations eager-loaded for `/api/me`.
@@ -62,9 +62,9 @@ Routes (all paths fixed under `/api`; the `prefix` config key is currently not r
 
 `System.Users.ResetPassword`, `System.Users.View`, `System.Roles.Create`, `System.Roles.Edit`, `System.Roles.Delete`, `System.Permissions.Edit`.
 
-**Central sync for apps.** `php artisan authentication:sync-permissions` is the one command an app runs after installing any Elgibor package. It gathers `authentication.permissions`, CLI `names`, and (unless `permission_discovery` is false) the `permissions` key of every top-level config whose value is a list/map of strings. Discovered strings not matching `^[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*$` are skipped with a warning; invalid auth/CLI names fail the command. `--dry-run` prints `Would create: <name>` and writes nothing. Existing rows are never modified; reruns create nothing. New rows get `status = 1` and `context = --context`.
+**Central sync for apps.** `php artisan authentication:sync-permissions` is the one command an app runs after installing any Elgibor package. It gathers `authentication.permissions`, CLI `names`, and (unless `permission_discovery` is false) the `permissions` key of every top-level config flattened recursively (list, map or nested map such as accounting's `resource => [action => name]`). Non-string leaves are ignored; discovered strings not matching `^[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*$` are skipped with a warning; invalid auth/CLI names fail the command. `--dry-run` prints `Would create: <name>` and writes nothing. Existing rows are never modified; reruns create nothing. New rows get `status = 1` and `context = --context`.
 
-Packages integrate by exposing `'permissions' => ['key' => 'Module.Resource.Action']` in their config and guarding routes with `can:<name>`.
+Packages integrate by exposing `'permissions' => ['key' => 'Module.Resource.Action']` (nesting allowed) in their config and guarding routes with `can:<name>`.
 
 ## Events
 

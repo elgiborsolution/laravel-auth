@@ -30,8 +30,8 @@ class SyncPermissionsDiscoveryTest extends TestCase
     public function test_invalid_discovered_names_are_skipped_with_a_warning(): void
     {
         config(['fakepkg.permissions' => ['FakePkg.Items.Create', 'items.delete', 'Fake.Pkg.Items.Edit']]);
-        // a `permissions` key that is not a list of strings is not this convention: ignored silently
-        config(['otherpkg.permissions' => ['admin' => ['Other.Things.View']]]);
+        // non-string leaves are ignored silently
+        config(['otherpkg.permissions' => ['flag' => true, 'n' => 3, 'none' => null]]);
 
         $this->artisan('authentication:sync-permissions')
             ->expectsOutputToContain("Skipped fakepkg.permissions entry 'items.delete'")
@@ -40,7 +40,25 @@ class SyncPermissionsDiscoveryTest extends TestCase
 
         $this->assertContains('FakePkg.Items.Create', $this->names());
         $this->assertNotContains('items.delete', $this->names());
-        $this->assertNotContains('Other.Things.View', $this->names());
+    }
+
+    public function test_nested_permission_maps_are_flattened(): void
+    {
+        // laravel-accounting shape: resource => [action => name]
+        config(['accounting.permissions' => [
+            'categories' => ['view' => 'Accounting.Categories.View', 'create' => 'Accounting.Categories.Create'],
+            'journals' => ['post' => 'Accounting.Journals.Post', 'deep' => ['reverse' => 'Accounting.Journals.Reverse']],
+            'accounts' => ['bad' => 'accounting.accounts.view'],
+        ]]);
+
+        $this->artisan('authentication:sync-permissions')
+            ->expectsOutputToContain("Skipped accounting.permissions entry 'accounting.accounts.view'")
+            ->assertSuccessful();
+
+        foreach (['Accounting.Categories.View', 'Accounting.Categories.Create', 'Accounting.Journals.Post', 'Accounting.Journals.Reverse'] as $name) {
+            $this->assertContains($name, $this->names());
+        }
+        $this->assertNotContains('accounting.accounts.view', $this->names());
     }
 
     public function test_discovery_disabled_syncs_only_auth_permissions(): void

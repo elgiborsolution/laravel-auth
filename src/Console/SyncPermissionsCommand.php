@@ -4,6 +4,7 @@ namespace ElgiborSolution\Authentication\Console;
 
 use ElgiborSolution\Authentication\Models\Permission;
 use Illuminate\Console\Command;
+use Illuminate\Support\Arr;
 
 class SyncPermissionsCommand extends Command
 {
@@ -57,21 +58,20 @@ class SyncPermissionsCommand extends Command
     }
 
     /**
-     * Valid names from every top-level config whose `permissions` key is a list
-     * (or map) of strings. Configs whose `permissions` holds anything else are
-     * not this convention and are ignored; invalid strings are warned and skipped.
+     * Valid names from the `permissions` key of every other top-level config,
+     * flattened (list, map or nested map such as accounting's). Non-string
+     * leaves are ignored; invalid strings are warned and skipped.
      */
     protected function discover(): array
     {
         $found = [];
         foreach (config()->all() as $key => $section) {
             $list = is_array($section) ? ($section['permissions'] ?? null) : null;
-            if ($key === 'authentication' || ! is_array($list) || $list === []
-                || array_filter($list, fn ($n) => ! is_string($n))) {
+            if ($key === 'authentication' || ! is_array($list)) {
                 continue;
             }
 
-            foreach ($list as $name) {
+            foreach (array_filter(Arr::flatten($list), 'is_string') as $name) {
                 if (Permission::isValidName($name)) {
                     $found[] = $name;
                 } else {
