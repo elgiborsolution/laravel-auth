@@ -2,6 +2,11 @@
 
 All notable changes to this package are documented here ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org/)).
 
+## [2.0.1] - 2026-12-26
+
+### Fixed
+- Role and permission changes no longer call `Cache::flush()`, which wiped the entire application cache (sessions on the cache driver, rate-limiter counters, other apps' keys on a shared Redis). The package now invalidates only its own role/permission list caches via a version key (`elgibor_auth:cache_version`).
+
 ## [2.0.0] - 2026-12-25
 
 ### Security

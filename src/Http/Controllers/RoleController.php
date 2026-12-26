@@ -6,6 +6,7 @@ use ElgiborSolution\Authentication\Models\Role;
 use ElgiborSolution\Authentication\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use ElgiborSolution\Authentication\Support\AuthCache;
 use Illuminate\Support\Facades\Cache;
 
 class RoleController extends Controller
@@ -26,7 +27,7 @@ class RoleController extends Controller
         // Cache key based on search and pagination
         $cacheKey = "roles_list_{$keyword}_{$context}_{$isActive}_{$perPage}_page_".($page ?? 'all');
 
-        $roles = Cache::remember($cacheKey, now()->addMinutes(30), function () use ($request, $keyword, $context, $isActive, $perPage) {
+        $roles = Cache::remember(AuthCache::key($cacheKey), now()->addMinutes(30), function () use ($request, $keyword, $context, $isActive, $perPage) {
             $query = Role::with('permissions:id,name,description,status')
                 ->withCount(['users as user_count']);
 
@@ -78,7 +79,7 @@ class RoleController extends Controller
             $role->permissions()->sync($validated['permissions']);
         }
 
-        Cache::flush(); // Flush roles cache
+        AuthCache::invalidate();
 
         return $this->successResponse('Role created successfully', $role->load('permissions:id,name,description,status')->loadCount(['users as user_count']), 201);
     }
@@ -90,7 +91,7 @@ class RoleController extends Controller
     {
         $cacheKey = "role_detail_{$id}";
 
-        $role = Cache::remember($cacheKey, now()->addMinutes(30), function () use ($id) {
+        $role = Cache::remember(AuthCache::key($cacheKey), now()->addMinutes(30), function () use ($id) {
             return Role::with('permissions:id,name,description,status')
                 ->withCount(['users as user_count'])
                 ->find($id);
@@ -132,7 +133,7 @@ class RoleController extends Controller
             $role->permissions()->sync($validated['permissions']);
         }
 
-        Cache::flush(); // Flush roles cache
+        AuthCache::invalidate();
 
         return $this->successResponse('Role updated successfully', $role->load('permissions:id,name,description,status')->loadCount(['users as user_count']));
     }
@@ -154,7 +155,7 @@ class RoleController extends Controller
 
         $role->delete();
 
-        Cache::flush(); // Flush roles cache
+        AuthCache::invalidate();
 
         return $this->successResponse('Role deleted successfully', null);
     }
@@ -170,7 +171,7 @@ class RoleController extends Controller
         $role->is_active = $request->is_active;
         $role->save();
 
-        Cache::flush(); // Flush roles cache
+        AuthCache::invalidate();
 
         return $this->successResponse('Role status updated successfully', $role->load('permissions:id,name,description,status')->loadCount(['users as user_count']));
     }

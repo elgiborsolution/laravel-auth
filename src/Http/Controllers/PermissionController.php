@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use ElgiborSolution\Authentication\Traits\ApiResponse;
 use ElgiborSolution\Authentication\Models\Permission;
+use ElgiborSolution\Authentication\Support\AuthCache;
 use Illuminate\Support\Facades\Cache;
 
 class PermissionController extends Controller
@@ -26,7 +27,7 @@ class PermissionController extends Controller
         // Cache key based on search, context, access_type and pagination
         $cacheKey = "permissions_list_{$search}_{$context}_{$accessType}_{$perPage}_page_" . ($page ?? 'all');
 
-        $permissions = Cache::remember($cacheKey, now()->addMinutes(30), function () use ($request, $search, $context, $accessType, $perPage) {
+        $permissions = Cache::remember(AuthCache::key($cacheKey), now()->addMinutes(30), function () use ($request, $search, $context, $accessType, $perPage) {
             $query = Permission::query();
 
             if ($context) {
@@ -68,7 +69,7 @@ class PermissionController extends Controller
         $permission->status = $permission->status == 1 ? 9 : 1;
         $permission->save();
 
-        Cache::flush(); // Flush permissions cache
+        AuthCache::invalidate();
 
         return $this->successResponse('Permission status toggled successfully', $permission);
     }
