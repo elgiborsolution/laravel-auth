@@ -16,13 +16,62 @@ class MenuDefinition
 
     public const LABEL_MAX = 100;
 
+    /** Route names are passed to the frontend as is: letters, digits, `_`, `.` and `-` only. */
+    public const ROUTE_PATTERN = '/^[A-Za-z0-9_.-]{1,191}$/';
+
+    public static function maxDepth(): int
+    {
+        return max(1, (int) config('authentication.menu_max_depth', 5));
+    }
+
+    public static function isValidRoute(mixed $route): bool
+    {
+        return is_string($route) && preg_match(self::ROUTE_PATTERN, $route) === 1;
+    }
+
+    /**
+     * First structural problem of a parent map (key => parent key; an unknown parent counts as the top level):
+     * ['cycle', key] when a parent chain loops, ['depth', key] when an item sits deeper than $maxDepth levels.
+     * With $only, only chains that pass through that key count (problems elsewhere are left alone).
+     *
+     * @param  array<string, string|null>  $parents
+     * @return array{0: 'cycle'|'depth', 1: string}|null
+     */
+    public static function treeProblem(array $parents, int $maxDepth, ?string $only = null): ?array
+    {
+        foreach (array_keys($parents) as $key) {
+            $seen = [];
+            $cycle = false;
+            for ($k = (string) $key; $k !== '' && array_key_exists($k, $parents); $k = (string) $parents[$k]) {
+                if (isset($seen[$k])) {
+                    $cycle = true;
+
+                    break;
+                }
+                $seen[$k] = true;
+            }
+            if ($only !== null && ! isset($seen[$only])) {
+                continue;
+            }
+            if ($cycle) {
+                return ['cycle', (string) $key];
+            }
+            if (count($seen) > $maxDepth) {
+                return ['depth', (string) $key];
+            }
+        }
+
+        return null;
+    }
+
     /**
      * A relative path ("/inventory/items") or an absolute https URL. Everything else is refused
      * (javascript:, data:, http:, protocol-relative "//host", backslashes, whitespace/control characters).
      */
     public static function isSafeUrl(mixed $url): bool
     {
-        if (! is_string($url) || $url === '' || strlen($url) > 2048 || preg_match('/[\x00-\x20\x7f\\\\]/', $url)) {
+        if (! is_string($url) || $url === '' || strlen($url) > 2048 || preg_match('/[\x00-\x20\x7f\\\\]/', $url)
+            || preg_match('/[\p{Z}\p{C}]/u', $url) !== 0) { // also Unicode spaces/format characters and invalid UTF-8
             return false;
         }
 
@@ -34,8 +83,13 @@ class MenuDefinition
             return false;
         }
         $host = parse_url($url, PHP_URL_HOST);
+        if (! is_string($host) || $host === '' || parse_url($url, PHP_URL_USER) !== null) {
+            return false; // no host, or user@host (reads like another site)
+        }
+        // Optional allow-list (authentication.menu_url_hosts); null = any https host.
+        $hosts = config('authentication.menu_url_hosts');
 
-        return is_string($host) && $host !== '';
+        return ! is_array($hosts) || in_array(strtolower($host), array_map('strtolower', $hosts), true);
     }
 
     /** @return list<string>|null normalized "any of" list, null when the value is invalid */
@@ -74,10 +128,11 @@ class MenuDefinition
         if (! is_string($label) || trim($label) === '' || mb_strlen($label) > self::LABEL_MAX) {
             $errors[] = 'label must be plain text, 1-'.self::LABEL_MAX.' characters';
         }
-        foreach (['icon' => 100, 'route' => 191] as $field => $max) {
-            if (isset($item[$field]) && (! is_string($item[$field]) || mb_strlen($item[$field]) > $max)) {
-                $errors[] = "{$field} must be a string of at most {$max} characters";
-            }
+        if (isset($item['icon']) && (! is_string($item['icon']) || mb_strlen($item['icon']) > 100)) {
+            $errors[] = 'icon must be a string of at most 100 characters';
+        }
+        if (isset($item['route']) && ! self::isValidRoute($item['route'])) {
+            $errors[] = 'route must be a route name (letters, digits, _ . -, max 191)';
         }
         if (isset($item['url']) && ! self::isSafeUrl($item['url'])) {
             $errors[] = 'url must be a relative path starting with / or an https:// URL';

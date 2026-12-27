@@ -192,8 +192,8 @@ return [
     |   key        lowercase dotted, unique (e.g. 'inventory.documents')
     |   label      plain text, max 100 (escape it in the frontend)
     |   icon       optional string
-    |   route      route name (passed through as is), OR
-    |   url        '/relative/path' or 'https://...' (nothing else is accepted)
+    |   route      route name (letters, digits, _ . -), OR
+    |   url        '/relative/path' or 'https://...' (hosts limited by menu_url_hosts when set)
     |   parent     key of the parent item; order: int (ascending)
     |   permission 'Module.Resource.Action' or a list (any of); empty = every signed-in user
     |   context    'global' (no tenant), 'tenant' (inside a tenant) or 'all'
@@ -213,5 +213,14 @@ return [
 
     // Seconds a resolved tree / role permission set stays cached (writes bump the version anyway).
     'menu_cache_ttl' => 3600,
+
+    // Deepest nesting level (top level = 1). Deeper items fail sync, are refused by the API and never shown.
+    'menu_max_depth' => 5,
+
+    // Custom links per tenant (and global custom links); more are refused with 422.
+    'menu_max_custom_links' => 200,
+
+    // https hosts allowed in menu urls, e.g. ['erp.example.com']; null = any https host. Relative paths always pass.
+    'menu_url_hosts' => null,
 
 ];

@@ -2,10 +2,13 @@
 
 namespace ElgiborSolution\Authentication\Models;
 
+use ElgiborSolution\Authentication\Models\Concerns\InvalidatesAuthCache;
 use Illuminate\Database\Eloquent\Model;
 
 class Role extends Model
 {
+    use InvalidatesAuthCache;
+
     /**
      * The table associated with the model.
      *

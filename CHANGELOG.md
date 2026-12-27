@@ -16,16 +16,23 @@ All notable changes to this package are documented here ([Keep a Changelog](http
     `System.Menus.Manage` (base rows). Overrides cannot change an item's permission, route, url or context.
   - `url` accepts only `/relative` paths and `https://` URLs; labels are plain text (max 100), stored as is.
   - Badges via `Contracts\MenuBadge` classes; `Contracts\MenuResolver` + `Testing\MenuFake` for app tests.
+  - A config item also needs one permission of each config ancestor, so a tenant re-parent cannot widen access.
+    Overrides are stored as `source=override`; sync and base deletes remove overrides of removed items.
+  - Limits: `menu_max_depth` (5), `menu_max_custom_links` per tenant (200), optional `menu_url_hosts`; parent
+    loops and too-deep parents answer 422; `route` must be a route name; base keys are unique (`tenant_scope`).
+  - A throwing badge is reported and shows `null`.
   - Cached per (tenant, permission set, menu version); role/permission changes, menu writes and sync bump the
-    version. Cold build 2 queries, warm 0 (tested); p50/p95 in README "Performance".
+    version. Cold build at most 2 queries, warm 0 DB queries (tested); p50/p95 in README "Performance".
 - Index on `role_permissions.roles_id` when missing (PostgreSQL does not index foreign keys).
 - CI: MySQL 8.4 and PostgreSQL 16 job for the database tests (`--group database`).
 
 ### Changed
 - `authentication:sync-permissions` discovery shares `Support\ConfigDiscovery` with `sync-menu` (same behaviour).
 - `authentication:install` prints `authentication:sync-menu` as a next step.
-- `authentication.permissions` keys missing from a published config are filled from the package defaults, so
-  a config published before 3.1 gets the `System.Menus.*` abilities.
+- A published config whose `permissions` has none of `menus_view` / `menus_edit` / `menus_manage` gets those three
+  (default names); other keys an app removed stay removed.
+- `Role` / `Permission` model saves and deletes, and pivot writes through `permissions()` / `roles()`, now clear the
+  auth cache (`AuthCache::invalidate()`); the cache version token no longer uses `Str::uuid()`.
 
 ## [3.0.0] - 2026-12-26
 

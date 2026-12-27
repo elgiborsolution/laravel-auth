@@ -34,10 +34,28 @@ class SyncMenuCommand extends Command
             return self::FAILURE;
         }
 
+        $parents = array_map(fn ($item) => $item['parent_key'], $items)
+            + $existing->filter(fn (MenuItem $row) => $row->source !== MenuItem::SOURCE_CONFIG)->map(fn (MenuItem $row) => $row->parent_key)->all();
+        $maxDepth = MenuDefinition::maxDepth();
+        $tooDeep = [];
         foreach ($items as $key => $item) {
-            if ($item['parent_key'] !== null && ! isset($items[$item['parent_key']]) && ! $existing->has($item['parent_key'])) {
+            if ($item['parent_key'] !== null && ! array_key_exists($item['parent_key'], $parents)) {
                 $this->warn("Menu item '{$key}': parent '{$item['parent_key']}' does not exist; it is shown at the top level.");
             }
+            $seen = [];
+            for ($k = $key; $k !== null && array_key_exists($k, $parents) && ! isset($seen[$k]); $k = $parents[$k]) {
+                $seen[$k] = true;
+            }
+            if ($k !== null && isset($seen[$k])) {
+                $this->warn("Menu item '{$key}': its parent chain loops; it is not shown.");
+            } elseif (count($seen) > $maxDepth) {
+                $tooDeep[] = $key;
+            }
+        }
+        if ($tooDeep !== []) {
+            $this->error("Menu items nested deeper than menu_max_depth ({$maxDepth}): ".implode(', ', $tooDeep));
+
+            return self::FAILURE;
         }
 
         $create = array_diff_key($items, $existing->all());
@@ -49,6 +67,12 @@ class SyncMenuCommand extends Command
             }
         }
         $delete = $existing->filter(fn (MenuItem $row) => $row->source === MenuItem::SOURCE_CONFIG && ! isset($items[$row->key]))->keys()->all();
+        // Tenant overrides of removed items go with them (an override without its base has no permission).
+        $orphans = $delete === [] ? 0 : MenuItem::whereNotNull('tenant_id')->where('source', MenuItem::SOURCE_OVERRIDE)->whereIn('key', $delete)->count();
+
+        if ($create !== [] && ($shadowed = MenuItem::whereNotNull('tenant_id')->where('source', MenuItem::SOURCE_CUSTOM)->whereIn('key', array_keys($create))->distinct()->pluck('key')->all()) !== []) {
+            $this->warn('New menu keys also used by tenant custom links (those links are hidden behind the config item; rename them): '.implode(', ', $shadowed));
+        }
 
         if ($this->option('dry-run')) {
             foreach (array_keys($create) as $key) {
@@ -60,7 +84,7 @@ class SyncMenuCommand extends Command
             foreach ($delete as $key) {
                 $this->line("Would delete: {$key}");
             }
-            $this->info(sprintf('Menu items in config: %d, would create %d, update %d, delete %d (dry run, nothing written).', count($items), count($create), count($update), count($delete)));
+            $this->info(sprintf('Menu items in config: %d, would create %d, update %d, delete %d and %d tenant overrides (dry run, nothing written).', count($items), count($create), count($update), count($delete), $orphans));
 
             return self::SUCCESS;
         }
@@ -74,6 +98,7 @@ class SyncMenuCommand extends Command
             }
             if ($delete !== []) {
                 MenuItem::whereNull('tenant_id')->where('source', MenuItem::SOURCE_CONFIG)->whereIn('key', $delete)->delete();
+                MenuItem::whereNotNull('tenant_id')->where('source', MenuItem::SOURCE_OVERRIDE)->whereIn('key', $delete)->delete();
             }
         });
 
@@ -81,7 +106,7 @@ class SyncMenuCommand extends Command
             AuthCache::invalidate();
         }
 
-        $this->info(sprintf('Menu items in config: %d, created %d, updated %d, deleted %d.', count($items), count($create), count($update), count($delete)));
+        $this->info(sprintf('Menu items in config: %d, created %d, updated %d, deleted %d and %d tenant overrides.', count($items), count($create), count($update), count($delete), $orphans));
 
         return self::SUCCESS;
     }

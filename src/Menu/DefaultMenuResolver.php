@@ -4,6 +4,7 @@ namespace ElgiborSolution\Authentication\Menu;
 
 use ElgiborSolution\Authentication\Contracts\MenuBadge;
 use ElgiborSolution\Authentication\Contracts\MenuResolver;
+use ElgiborSolution\Authentication\Models\MenuItem;
 use ElgiborSolution\Authentication\Support\AuthCache;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Cache;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Builds the menu tree from menu_items (base rows + the tenant's overrides and custom links), filtered by the
- * user's role permissions and the tenant context.
+ * user's role permissions (a config item also needs one permission of each config ancestor) and the tenant context.
  *
  * Speed: the tree is cached per (tenant, sorted permission set) under AuthCache's version, which every menu
  * write, authentication:sync-menu and role/permission change bumps. Cold build = 2 queries (permission names
@@ -63,7 +64,7 @@ class DefaultMenuResolver implements MenuResolver
     {
         $rows = DB::table('menu_items')
             ->where(fn ($q) => $tenant === null ? $q->whereNull('tenant_id') : $q->whereNull('tenant_id')->orWhere('tenant_id', $tenant))
-            ->get(['key', 'tenant_id', 'label', 'icon', 'route', 'url', 'parent_key', 'order', 'permission', 'context', 'badge', 'hidden']);
+            ->get(['key', 'tenant_id', 'source', 'label', 'icon', 'route', 'url', 'parent_key', 'order', 'permission', 'context', 'badge', 'hidden']);
 
         $items = [];
         foreach ($rows as $row) {
@@ -71,11 +72,19 @@ class DefaultMenuResolver implements MenuResolver
                 $items[$row->key] = (array) $row;
             }
         }
+        // A base item's requirement includes every base ancestor's permission, so moving it never widens access.
+        $requires = [];
+        foreach ($items as $key => $item) {
+            $requires[$key] = $this->ancestorPermissions($key, $items);
+        }
         foreach ($rows as $row) {
             if ($row->tenant_id === null) {
                 continue;
             }
-            if (isset($items[$row->key])) {
+            if ($row->source === MenuItem::SOURCE_OVERRIDE || isset($items[$row->key])) {
+                if ($row->source !== MenuItem::SOURCE_OVERRIDE || ! isset($items[$row->key])) {
+                    continue; // orphaned override (base removed) or a custom link shadowed by a newer base key
+                }
                 // Tenant override: display fields only. Permission, route, url, context and badge stay the base row's.
                 $base = &$items[$row->key];
                 $base['label'] = $row->label ?? $base['label'];
@@ -86,6 +95,7 @@ class DefaultMenuResolver implements MenuResolver
                 unset($base);
             } else {
                 $items[$row->key] = ['context' => 'all', 'badge' => null] + (array) $row;
+                $requires[$row->key] = [$this->decode($row->permission)];
             }
         }
 
@@ -93,22 +103,24 @@ class DefaultMenuResolver implements MenuResolver
         $contexts = $tenant === null ? ['global', 'all'] : ['tenant', 'all'];
         $children = [];
         foreach ($items as $key => $item) {
-            $required = is_string($item['permission']) ? (array) json_decode($item['permission'], true) : [];
-            $visible = ! $item['hidden'] && in_array($item['context'], $contexts, true)
-                && ($required === [] || array_intersect_key(array_flip($required), $allowed) !== []);
+            $visible = ! $item['hidden'] && in_array($item['context'], $contexts, true);
+            foreach ($requires[$key] as $anyOf) {
+                $visible = $visible && ($anyOf === [] || array_intersect_key(array_flip($anyOf), $allowed) !== []);
+            }
             $parent = $item['parent_key'];
             // Children of a hidden/forbidden parent disappear with it; an unknown parent puts the item at the root.
             $children[$parent !== null && isset($items[$parent]) ? $parent : ''][] = $visible ? $key : null;
         }
 
         $seen = [];
-        $node = function (string $key) use (&$node, &$seen, $items, $children): ?array {
-            if (isset($seen[$key])) {
-                return null; // parent cycle
+        $maxDepth = MenuDefinition::maxDepth();
+        $node = function (string $key, int $depth) use (&$node, &$seen, $items, $children, $maxDepth): ?array {
+            if (isset($seen[$key]) || $depth > $maxDepth) {
+                return null; // parent cycle, or deeper than menu_max_depth
             }
             $seen[$key] = true;
             $item = $items[$key];
-            $kids = $this->nodes($children[$key] ?? [], $items, $node);
+            $kids = $this->nodes($children[$key] ?? [], $items, $node, $depth + 1);
             if ($kids === [] && $item['route'] === null && $item['url'] === null) {
                 return null; // empty group
             }
@@ -117,7 +129,31 @@ class DefaultMenuResolver implements MenuResolver
                 'url' => $item['url'], 'badge' => $item['badge'], 'children' => $kids];
         };
 
-        return $this->nodes($children[''] ?? [], $items, $node);
+        return $this->nodes($children[''] ?? [], $items, $node, 1);
+    }
+
+    /**
+     * Permission "any of" lists of a base item and each of its base ancestors (cycle- and depth-safe).
+     *
+     * @param  array<string, array<string, mixed>>  $items
+     * @return list<list<string>>
+     */
+    private function ancestorPermissions(string $key, array $items): array
+    {
+        $lists = [];
+        $seen = [];
+        for ($k = $key; $k !== null && isset($items[$k]) && ! isset($seen[$k]); $k = $items[$k]['parent_key']) {
+            $seen[$k] = true;
+            $lists[] = $this->decode($items[$k]['permission']);
+        }
+
+        return $lists;
+    }
+
+    /** @return list<string> */
+    private function decode(mixed $permission): array
+    {
+        return is_string($permission) ? array_values(array_filter((array) json_decode($permission, true), 'is_string')) : [];
     }
 
     /**
@@ -125,12 +161,12 @@ class DefaultMenuResolver implements MenuResolver
      * @param  array<string, array<string, mixed>>  $items
      * @return list<array<string, mixed>>
      */
-    private function nodes(array $keys, array $items, \Closure $node): array
+    private function nodes(array $keys, array $items, \Closure $node, int $depth): array
     {
         $keys = array_values(array_filter($keys, fn ($k) => $k !== null));
         usort($keys, fn ($a, $b) => [(int) $items[$a]['order'], $a] <=> [(int) $items[$b]['order'], $b]);
 
-        return array_values(array_filter(array_map($node, $keys)));
+        return array_values(array_filter(array_map(fn ($k) => $node($k, $depth), $keys)));
     }
 
     /**
@@ -141,9 +177,15 @@ class DefaultMenuResolver implements MenuResolver
     {
         foreach ($nodes as $i => $node) {
             $class = $node['badge'];
-            $nodes[$i]['badge'] = is_string($class) && is_a($class, MenuBadge::class, true)
-                ? app($class)->value($user, $tenant)
-                : null;
+            $value = null;
+            if (is_string($class) && is_a($class, MenuBadge::class, true)) {
+                try {
+                    $value = app($class)->value($user, $tenant);
+                } catch (\Throwable $e) {
+                    report($e); // a failing badge must not break the menu
+                }
+            }
+            $nodes[$i]['badge'] = $value;
             $nodes[$i]['children'] = $this->resolveBadges($node['children'], $user, $tenant);
         }
 

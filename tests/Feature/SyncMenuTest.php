@@ -26,7 +26,7 @@ class SyncMenuTest extends TestCase
         $this->artisan('authentication:sync-menu')->expectsOutputToContain('created 3')->assertSuccessful();
         $this->assertSame(['Sales.Orders.View'], $this->base('sales.orders')->permission);
 
-        MenuItem::create(['tenant_id' => 't1', 'key' => 'sales.orders', 'source' => 'config', 'label' => 'Pesanan']);
+        MenuItem::create(['tenant_id' => 't1', 'key' => 'sales.orders', 'source' => 'override', 'label' => 'Pesanan']);
         MenuItem::create(['tenant_id' => 't1', 'key' => 'custom.a', 'source' => 'custom', 'label' => 'Mine', 'url' => '/mine']);
         MenuItem::create(['tenant_id' => null, 'key' => 'custom.global', 'source' => 'custom', 'label' => 'Global', 'url' => '/g']);
         $this->base('sales')->update(['hidden' => true]); // set by System.Menus.Manage
@@ -127,6 +127,12 @@ class SyncMenuTest extends TestCase
 
         $this->assertSame('Custom.Roles.Edit', config('authentication.permissions.roles_edit'));
         $this->assertSame('System.Menus.View', config('authentication.permissions.menus_view'));
-        $this->assertSame('System.Users.View', config('authentication.permissions.users_view'));
+        $this->assertSame('System.Menus.Manage', config('authentication.permissions.menus_manage'));
+        $this->assertNull(config('authentication.permissions.users_view'), 'a key the app removed stays removed');
+
+        // A 3.1 config that dropped one menu ability on purpose is left alone.
+        config(['authentication.permissions' => ['menus_view' => 'System.Menus.View']]);
+        (new \ElgiborSolution\Authentication\Providers\AuthenticationServiceProvider($this->app))->register();
+        $this->assertNull(config('authentication.permissions.menus_edit'));
     }
 }

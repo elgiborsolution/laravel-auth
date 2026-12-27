@@ -24,7 +24,7 @@ php artisan authentication:sync-menu          # stores config menu items (this +
 - `Models\Role` (`roles`; `permissions()` via `role_permissions`), `Models\Permission` (`permissions`; `NAME_PATTERN`, `isValidName(string): bool`), `Models\User` (plain model over `users`).
 - `Gate::before` (registered by the service provider): any ability matching `Module.Resource.Action` is granted when `$user->hasPermissionTo($ability)`; otherwise returns null so app Gates/policies apply. So `can:Inventory.Items.Create`, `Gate::allows()`, `@can` work for every package.
 - `Contracts\TwoFactorProvider`: `isEnabledFor($user): bool`, `verify($user, string $code): bool`, `sendCode($user): ?array`. Default binding `TwoFactor\Laravel2FAProvider` when `elgibor-solution/laravel-2fa` is installed (`bindIf`, so apps can bind their own).
-- `Support\AuthCache`: version-keyed cache for role/permission lists; `invalidate()` after changes (never `Cache::flush()`).
+- `Support\AuthCache`: version-keyed cache for role/permission lists and menus; `invalidate()` after changes (never `Cache::flush()`). `Role`/`Permission` model saves/deletes and pivot writes through `$role->permissions()` / `$permission->roles()` (`Models\Concerns\InvalidatesAuthCache`, `Support\InvalidatingBelongsToMany`) call it; raw DB writes must call it themselves.
 - Commands: `authentication:install {--force}` (rerun-safe); `authentication:sync-permissions {names?*} {--context=global} {--dry-run}`; `authentication:sync-menu {--dry-run}`.
 - Menu (3.1): `Models\MenuItem` (`menu_items`; `tenant_id` null = base row; `source` `config`|`custom`), `Contracts\MenuResolver::tree($user, ?string $tenant): array` (default `Menu\DefaultMenuResolver`, `bindIf`), `Contracts\MenuBadge::value($user, ?string $tenant): int|string|null`, `Menu\MenuDefinition` (key pattern, URL allow-list, item validation), `Support\ConfigDiscovery::sections($section)` (shared by sync-permissions and sync-menu), `Testing\MenuFake`.
 
@@ -58,7 +58,7 @@ Routes: one `PackageRoutes::api('authentication')` group; paths relative to `rou
 - `login_throttle`: `throttle` params for POST /api/login (default `'5,1'`, null disables).
 - `permissions`: map key => ability guarding this package's admin routes (rename here).
 - `permission_discovery`: `true` (default) makes `sync-permissions` also collect every other config's `permissions` key (flattened); `false` = only `authentication.permissions` + CLI names.
-- `menu`: list of items (`key`, `label`, `icon`, `route` or `url`, `parent`, `order`, `permission` string or any-of list, `context` global|tenant|all, `badge` MenuBadge class); `menu_discovery` (default true) also collects every other config's `menu` key; `menu_cache_ttl` (default 3600 s).
+- `menu`: list of items (`key`, `label`, `icon`, `route` or `url`, `parent`, `order`, `permission` string or any-of list, `context` global|tenant|all, `badge` MenuBadge class); `menu_discovery` (default true) also collects every other config's `menu` key; `menu_cache_ttl` (default 3600 s); `menu_max_depth` (default 5); `menu_max_custom_links` per tenant (default 200); `menu_url_hosts` (null = any https host, or a list of allowed hosts).
 - `login_fields`: identifier fields accepted at login (`email`, `username`).
 - `login_extra_fields`: extra required login fields (e.g. `tenant_id`), carried into 2FA step.
 - `load_relations`: relations eager-loaded for `/api/me`.
@@ -97,9 +97,10 @@ Packages integrate by exposing `'permissions' => ['key' => 'Module.Resource.Acti
 - Full spec: `docs/openapi.json` (OpenAPI 3.1, request/response schemas, `x-permission`; includes the tenant-login route regardless of `two_step_login.enabled`).
 - Both envelope modes: off = byte-identical to 2.x (golden fixtures `tests/Fixtures/legacy/responses.json`, `LegacyResponsesTest`; never re-record to make a change pass); on = mechanical conversion (login token inside `data`). Login responses are consumed by frontends.
 - Default URLs, route names and middleware never change without a major (route dump before/after).
-- Menu: a tenant override changes only label/icon/order/parent_key/hidden; it can never change an item's permission, route, url, context or badge (API returns 422; the resolver ignores such columns on override rows).
+- Menu: a tenant override (`source = override`) changes only label/icon/order/parent_key/hidden; it can never change an item's permission, route, url, context or badge (API returns 422; the resolver ignores such columns on override rows). A config item's visibility = its own permission AND every config ancestor's (from the base tree), so re-parenting never widens access. Overrides without a base row are skipped by the resolver, deleted by sync / base deletes, and stay non-editable as links.
+- Menu structure: depth <= `menu_max_depth` and no parent cycles (API 422, sync fails on depth / warns on loops, resolver cuts). `route` matches `^[A-Za-z0-9_.-]{1,191}$`. Uniqueness: `unique(tenant_scope, key)` where `tenant_scope` = tenant_id or '' (set by the model), so base keys are unique too.
 - Menu URLs: only `/relative` (not `//`) or `https://host`; no whitespace, control characters or backslashes. Labels are plain text (frontends escape).
-- Menu cache: keyed by `AuthCache` version + tenant + role permission set; every menu write, sync-menu change and role/permission change calls `AuthCache::invalidate()`. Cold build <= 2 queries, warm 0 (tests in `tests/Feature/MenuTest.php`). Showing an item is not authorization.
+- Menu cache: keyed by `AuthCache` version + tenant + role permission set; every menu write, sync-menu change and role/permission change calls `AuthCache::invalidate()`. Cold build <= 2 queries, warm 0 DB queries (tests in `tests/Feature/MenuTest.php`, regressions in `MenuHardeningTest.php`). Any menu write clears every tenant's cached menu. Showing an item is not authorization.
 - `sync-menu` never touches tenant rows or `hidden`.
 - Admin route abilities come from `authentication.permissions` (configurable), not hard-coded strings.
 

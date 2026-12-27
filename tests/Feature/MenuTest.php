@@ -99,6 +99,7 @@ class MenuTest extends TestCase
     public function test_query_counts_cold_and_warm(): void
     {
         $user = $this->user(['Inventory.Items.View']);
+        $other = $this->user(['Inventory.Items.View']); // created first: role writes bump the cache version
         $this->actingAs($user, 'api');
         $queries = 0;
         DB::listen(function () use (&$queries) {
@@ -114,7 +115,7 @@ class MenuTest extends TestCase
         $this->assertSame(0, $queries, 'warm');
 
         // Another role with the same permission set in the same tenant shares the cached tree (only the role lookup runs).
-        $this->actingAs($this->user(['Inventory.Items.View']), 'api');
+        $this->actingAs($other, 'api');
         $queries = 0;
         $this->getJson('api/me/menu')->assertOk();
         $this->assertLessThanOrEqual(1, $queries);

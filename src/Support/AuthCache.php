@@ -3,7 +3,6 @@
 namespace ElgiborSolution\Authentication\Support;
 
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 
 /**
  * Namespaces the package's role/permission cache keys under a version token so
@@ -15,12 +14,12 @@ class AuthCache
 
     public static function key(string $key): string
     {
-        return 'elgibor_auth:'.Cache::rememberForever(self::VERSION_KEY, fn () => (string) Str::uuid()).':'.$key;
+        return 'elgibor_auth:'.Cache::rememberForever(self::VERSION_KEY, fn () => bin2hex(random_bytes(8))).':'.$key;
     }
 
     /** Orphans every key built by key(); old entries expire on their own TTL. */
     public static function invalidate(): void
     {
-        Cache::forever(self::VERSION_KEY, (string) Str::uuid());
+        Cache::forever(self::VERSION_KEY, bin2hex(random_bytes(8))); // not Str::uuid(): apps and tests may fake that sequence
     }
 }

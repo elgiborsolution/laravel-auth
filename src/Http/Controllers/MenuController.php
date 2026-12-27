@@ -10,9 +10,11 @@ use ElgiborSolution\Authentication\Traits\ApiResponse;
 use ElgiborSolution\Support\Tenancy\TenantResolver;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\Response;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -82,7 +84,7 @@ class MenuController extends Controller
     #[BodyParameter('parent_key', 'Key of the parent item (on an override: null = top level).', type: 'string')]
     #[BodyParameter('hidden', 'Hide the item.', type: 'bool')]
     #[BodyParameter('url', 'Custom links only: `/relative/path` or `https://` URL.', type: 'string')]
-    #[BodyParameter('route', 'Custom links only: route name, passed through as is.', type: 'string')]
+    #[BodyParameter('route', 'Custom links only: route name (letters, digits, _ . -; max 191).', type: 'string')]
     #[BodyParameter('permission', 'Custom links only: Module.Resource.Action, or a list (any of).', type: 'string|list<string>')]
     #[BodyParameter('context', 'Base custom links only: global, tenant or all.', type: 'string')]
     #[Response(201, 'Created (an existing override is updated: 200).', type: 'array{status: int, message: string, data: array{id: int, key: string, tenant_id: string|null, source: string, label: string|null, icon: string|null, route: string|null, url: string|null, parent_key: string|null, order: int|null, permission: list<string>|null, context: string, badge: string|null, hidden: bool}, errors?: null}')]
@@ -103,7 +105,14 @@ class MenuController extends Controller
             if ($data instanceof JsonResponse) {
                 return $data;
             }
-            $row = MenuItem::updateOrCreate(['tenant_id' => $tenant, 'key' => $base->key], $data + ['source' => $base->source, 'context' => $base->context]);
+            if (array_key_exists('parent_key', $data) && ($problem = $this->treeProblem($tenant, $base->key, $data['parent_key'], true))) {
+                return $problem;
+            }
+            try {
+                $row = MenuItem::updateOrCreate(['tenant_id' => $tenant, 'key' => $base->key], $data + ['source' => MenuItem::SOURCE_OVERRIDE, 'context' => $base->context]);
+            } catch (UniqueConstraintViolationException) {
+                return $this->errorResponse(['key' => ['The key is already taken.']], 422, 'Validation Error');
+            }
             AuthCache::invalidate();
 
             return $this->successResponse('Menu override saved successfully', $row->fresh(), $row->wasRecentlyCreated ? 201 : 200);
@@ -117,11 +126,19 @@ class MenuController extends Controller
         if ($data instanceof JsonResponse) {
             return $data;
         }
-        $row = MenuItem::create($data + [
-            'key' => is_string($key) ? $key : 'custom.'.Str::lower((string) Str::ulid()),
-            'tenant_id' => $tenant,
-            'source' => MenuItem::SOURCE_CUSTOM,
-        ]);
+        $max = (int) config('authentication.menu_max_custom_links', 200);
+        if (MenuItem::where('tenant_scope', (string) $tenant)->where('source', MenuItem::SOURCE_CUSTOM)->count() >= $max) {
+            return $this->errorResponse(['menu' => ["At most {$max} custom links."]], 422, 'Validation Error');
+        }
+        $key = is_string($key) ? $key : 'custom.'.Str::lower((string) Str::ulid());
+        if ($problem = $this->treeProblem($tenant, $key, $data['parent_key'] ?? null)) {
+            return $problem;
+        }
+        try {
+            $row = MenuItem::create($data + ['key' => $key, 'tenant_id' => $tenant, 'source' => MenuItem::SOURCE_CUSTOM]);
+        } catch (UniqueConstraintViolationException) {
+            return $this->errorResponse(['key' => ['The key is already taken.']], 422, 'Validation Error');
+        }
         AuthCache::invalidate();
 
         return $this->successResponse('Menu item created successfully', $row->fresh(), 201);
@@ -139,7 +156,7 @@ class MenuController extends Controller
     #[BodyParameter('parent_key', 'Key of the parent item (on an override: null = top level).', type: 'string')]
     #[BodyParameter('hidden', 'Hide the item.', type: 'bool')]
     #[BodyParameter('url', 'Custom links only: `/relative/path` or `https://` URL.', type: 'string')]
-    #[BodyParameter('route', 'Custom links only: route name, passed through as is.', type: 'string')]
+    #[BodyParameter('route', 'Custom links only: route name (letters, digits, _ . -; max 191).', type: 'string')]
     #[BodyParameter('permission', 'Custom links only: Module.Resource.Action, or a list (any of).', type: 'string|list<string>')]
     #[BodyParameter('context', 'Base custom links only: global, tenant or all.', type: 'string')]
     #[Response(200, 'Updated row.', type: 'array{status: int, message: string, data: array{id: int, key: string, tenant_id: string|null, source: string, label: string|null, icon: string|null, route: string|null, url: string|null, parent_key: string|null, order: int|null, permission: list<string>|null, context: string, badge: string|null, hidden: bool}, errors?: null}')]
@@ -150,7 +167,8 @@ class MenuController extends Controller
             return $this->errorResponse(['menu' => ['Menu item not found.']], 404, 'Menu item not found.');
         }
 
-        $isOverride = ! $row->isBase() && MenuItem::whereNull('tenant_id')->where('key', $row->key)->exists();
+        // An override stays an override, even when its base item is gone: it can never gain a url or permission.
+        $isOverride = $row->source === MenuItem::SOURCE_OVERRIDE;
         $configBase = $row->isBase() && $row->source === MenuItem::SOURCE_CONFIG;
 
         if ($configBase && $request->except('hidden') !== []) {
@@ -160,6 +178,9 @@ class MenuController extends Controller
         $data = $this->validated($request, override: $isOverride || $configBase, base: $row->isBase(), partial: true, only: $configBase ? ['hidden'] : null);
         if ($data instanceof JsonResponse) {
             return $data;
+        }
+        if (array_key_exists('parent_key', $data) && ($problem = $this->treeProblem($row->tenant_id, $row->key, $data['parent_key'], $isOverride))) {
+            return $problem;
         }
         $row->update($data);
         AuthCache::invalidate();
@@ -183,7 +204,12 @@ class MenuController extends Controller
             return $this->errorResponse(['menu' => ['Config items are removed from config (then authentication:sync-menu).']], 422, 'Validation Error');
         }
 
-        $row->delete();
+        DB::transaction(function () use ($row) {
+            if ($row->isBase()) { // a removed global link takes the tenants' overrides of it along
+                MenuItem::whereNotNull('tenant_id')->where('key', $row->key)->where('source', MenuItem::SOURCE_OVERRIDE)->delete();
+            }
+            $row->delete();
+        });
         AuthCache::invalidate();
 
         return $this->successResponse('Menu item deleted successfully', null);
@@ -206,6 +232,42 @@ class MenuController extends Controller
         $this->authorizeScope($request, $row->isBase() ? null : 'tenant');
 
         return $row;
+    }
+
+    /**
+     * 422 when giving $key the parent $parent would create a cycle or nest deeper than menu_max_depth in the
+     * scope's effective tree (base rows plus, for a tenant, its overrides and custom links).
+     */
+    private function treeProblem(?string $tenant, string $key, ?string $parent, bool $override = false): ?JsonResponse
+    {
+        $rows = MenuItem::query()
+            ->where(fn ($q) => $tenant === null ? $q->whereNull('tenant_id') : $q->whereNull('tenant_id')->orWhere('tenant_id', $tenant))
+            ->orderByRaw('tenant_id is not null')
+            ->get(['key', 'tenant_id', 'source', 'parent_key']);
+        $parents = [];
+        foreach ($rows as $row) {
+            if ($row->tenant_id === null) {
+                $parents[$row->key] = $row->parent_key;
+            } elseif ($row->source === MenuItem::SOURCE_OVERRIDE) {
+                if (array_key_exists($row->key, $parents) && $row->parent_key !== null) {
+                    $parents[$row->key] = $row->parent_key === '' ? null : $row->parent_key;
+                }
+            } elseif (! array_key_exists($row->key, $parents)) {
+                $parents[$row->key] = $row->parent_key;
+            }
+        }
+        if (! ($override && $parent === null)) { // an override's null parent_key = keep the base parent
+            $parents[$key] = $parent === '' ? null : $parent;
+        }
+
+        $problem = MenuDefinition::treeProblem($parents, MenuDefinition::maxDepth(), $key);
+        if ($problem === null) {
+            return null;
+        }
+
+        return $this->errorResponse(['parent_key' => [$problem[0] === 'cycle'
+            ? 'The parent would create a cycle.'
+            : 'The menu would be nested deeper than '.MenuDefinition::maxDepth().' levels.']], 422, 'Validation Error');
     }
 
     private function authorizeScope(Request $request, ?string $scope): ?string
@@ -249,7 +311,7 @@ class MenuController extends Controller
         } else {
             $rules += [
                 'key' => [$partial ? 'prohibited' : 'nullable', 'string', 'max:191', 'regex:'.MenuDefinition::KEY_PATTERN],
-                'route' => [$sometimes, 'nullable', 'string', 'max:191'],
+                'route' => [$sometimes, 'nullable', 'string', 'regex:'.MenuDefinition::ROUTE_PATTERN],
                 'url' => [$sometimes, 'nullable', 'string', 'max:2048', function ($attribute, $value, $fail) {
                     if ($value !== null && ! MenuDefinition::isSafeUrl($value)) {
                         $fail('The url must be a relative path starting with / or an https:// URL.');

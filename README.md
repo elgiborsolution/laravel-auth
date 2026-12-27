@@ -486,8 +486,8 @@ Declare items in `config/authentication.php` → `menu`, or in the `menu` key of
 | `key` | Lowercase dotted, unique (`^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)*$`) |
 | `label` | Plain text, max 100 characters |
 | `icon` | Optional string |
-| `route` / `url` | One or neither. `route` is a route name passed through as is; `url` must be `/relative/path` or `https://host/...` |
-| `parent` | Key of the parent item |
+| `route` / `url` | One or neither. `route` is a route name (`^[A-Za-z0-9_.-]{1,191}$`); `url` must be `/relative/path` or `https://host/...` |
+| `parent` | Key of the parent item; at most `menu_max_depth` levels (default 5) |
 | `order` | Integer, ascending among siblings (ties by key) |
 | `permission` | `Module.Resource.Action` or a list of them (any of); empty = every signed-in user |
 | `context` | `global` (no tenant), `tenant` (inside a tenant) or `all` (default) |
@@ -500,41 +500,57 @@ php artisan authentication:sync-menu --dry-run   # list what would change
 php artisan authentication:sync-menu
 ```
 
-It creates, updates and deletes config rows to match config. Invalid items in `authentication.menu` or duplicate
-keys fail the command; invalid discovered items are skipped with a warning. It never touches tenant rows or the
-`hidden` flag. Run `authentication:sync-permissions` too, so the menu's permissions exist.
+It creates, updates and deletes config rows to match config. Invalid items in `authentication.menu`, duplicate
+keys and items nested deeper than `menu_max_depth` fail the command; invalid discovered items are skipped with a
+warning, and so are parent loops (those items are not shown). When it deletes an item it also deletes the tenants'
+overrides of it (and reports how many). It never touches tenant custom links or the `hidden` flag, and warns when a
+new key equals a tenant custom link's key (the config item wins; rename the link). Run
+`authentication:sync-permissions` too, so the menu's permissions exist.
 
 ### Reading the tree
 
 `GET /api/me/menu` returns nested nodes `{key, label, icon, route, url, badge, children}` for the current context
-(the tenant comes from the user's tenant attribute or `X-Tenant`, as elsewhere). Items are shown when the user's
-active role holds one of the item's active permissions. Children of a hidden item are dropped, groups with no
-target and no visible children are dropped. The response carries an `ETag`; send it back in `If-None-Match` to get
-`304 Not Modified`.
+(the tenant comes from the user's tenant attribute or `X-Tenant`, as elsewhere). A config item is shown when the
+user's active role holds one of its active permissions **and** one of each config ancestor's permissions, taken from
+the config tree, so a tenant moving an item elsewhere never shows it to more users. Children of a hidden item are
+dropped, groups with no target and no visible children are dropped, and nothing deeper than `menu_max_depth` is
+returned. The response carries an `ETag`; send it back in `If-None-Match` to get `304 Not Modified`.
 
-The tree is cached per role permission set and tenant for `menu_cache_ttl` seconds (default 3600). Every menu write,
-`authentication:sync-menu` change and role/permission change bumps the auth cache version, so the next request
-rebuilds it. A rebuild takes at most two queries; a cached request takes none (badges excepted).
+The tree is cached per role permission set and tenant for `menu_cache_ttl` seconds (default 3600). These bump the
+auth cache version, so the next request rebuilds the tree:
+
+- any menu write (it clears the cached menus of every tenant, not only the writer's);
+- an `authentication:sync-menu` run that changed something;
+- saving or deleting a `Role` or `Permission` model, and `attach` / `detach` / `sync` / `toggle` /
+  `updateExistingPivot` on `$role->permissions()` or `$permission->roles()`.
+
+Changes written around Eloquent (`DB::table(...)`, mass `Permission::where(...)->update(...)`, SQL) do not; call
+`ElgiborSolution\Authentication\Support\AuthCache::invalidate()` after them. A rebuild takes at most two queries;
+a cached request makes 0 database queries (badges excepted; cache reads depend on your cache store).
 
 ### Tenant overrides and custom links
 
 With `System.Menus.Edit`, inside a tenant, `POST /api/menus` with `scope=tenant`:
 
-- and the `key` of a base item saves that tenant's override: `label`, `icon`, `order`, `parent_key` (`null` = top
-  level) and `hidden`. Sending `permission`, `route`, `url`, `context` or `badge` is rejected with `422`; an
-  override never changes who may see an item.
-- with any other (or no) `key` adds a custom link for the tenant.
+- and the `key` of a base item saves that tenant's override (`source: override` in `GET /api/menus`): `label`,
+  `icon`, `order`, `parent_key` (`null` = top level) and `hidden`. Sending `permission`, `route`, `url`, `context`
+  or `badge` is rejected with `422`. An override never changes who may see an item: moving it keeps the
+  permissions of its config ancestors, and an override whose base item is gone is never shown or editable as a link.
+- with any other (or no) `key` adds a custom link for the tenant (at most `menu_max_custom_links`, default 200).
 
-With `System.Menus.Manage`, `scope=base` adds a global custom link, and `PATCH /api/menus/{id}` can set `hidden` on
-config items (the rest comes from config). Rows of another tenant answer `404`.
+With `System.Menus.Manage`, `scope=base` adds a global custom link (deleting one also deletes the tenants' overrides
+of it), and `PATCH /api/menus/{id}` can set `hidden` on config items (the rest comes from config). Rows of another
+tenant answer `404`. A `parent_key` that would create a loop or nest deeper than `menu_max_depth` answers `422`, and
+so does a key another request stored first.
 
 ### Security notes
 
 - Showing or hiding an item is not authorization. Protect every target route with its own permission.
 - Filtering uses role permissions only; Gates you define in your app are not consulted.
 - Labels are stored as plain text. Escape them when rendering.
-- URLs outside the allow-list above (other schemes, `//host`, whitespace, control characters, backslashes) are
-  rejected by the API and by `authentication:sync-menu`.
+- URLs outside the allow-list above (other schemes, `//host`, `user@host`, whitespace and Unicode spaces, control
+  characters, backslashes) are rejected by the API and by `authentication:sync-menu`. Any https host is allowed
+  unless you list the allowed hosts in `menu_url_hosts` (e.g. `['erp.example.com']`); relative paths always pass.
 
 ### Badges
 
@@ -551,7 +567,8 @@ class OpenOrdersBadge implements MenuBadge
 }
 ```
 
-Badges are resolved on every request, after the cache. Keep them cheap.
+Badges are resolved on every request, after the cache. Keep them cheap. A badge that throws is reported through
+your exception handler and shows `null`; the menu still loads.
 
 ### Custom resolver and testing
 
@@ -567,14 +584,17 @@ tree and offers `assertResolvedFor($user, $tenant)` and `assertNotResolved()`.
 ## Performance
 
 `tests/Performance/MenuBenchmarkTest.php` (`vendor/bin/phpunit --group performance`) resolves a 300-item menu (30
-groups of 9 plus 30 top-level links; the user holds half the permissions) 300 times. Cold = cache version bumped
-before each run. Measured on 2 vCPU Intel Xeon Gold 6138 @ 2.00GHz (shared host), PHP 8.4.25, array cache, in ms:
+groups with 8 links each, plus 30 top-level links; the user holds half the permissions) 300 times. Cold = cache version bumped
+before each run. Measured on 2 vCPU Intel Xeon Gold 6138 @ 2.00GHz (shared host, load average about 2), PHP 8.4.25,
+array cache; median of three runs per database, in ms:
 
 | Database | Resolver warm p50 / p95 | Resolver cold p50 / p95 | HTTP warm p50 / p95 | HTTP cold p50 / p95 |
 | :--- | :--- | :--- | :--- | :--- |
-| SQLite | 0.10 / 0.13 | 2.77 / 7.16 | 0.87 / 1.10 | 3.56 / 4.87 |
-| MySQL 8.4 | 0.25 / 0.34 | 4.46 / 10.06 | 0.96 / 2.08 | 4.76 / 7.04 |
-| PostgreSQL 16 | 0.13 / 0.36 | 6.10 / 14.79 | 1.02 / 1.81 | 5.52 / 8.57 |
+| SQLite | 0.11 / 0.12 | 2.53 / 3.56 | 0.87 / 2.63 | 3.64 / 6.43 |
+| MySQL 8.4 | 0.09 / 0.51 | 3.91 / 7.24 | 0.99 / 1.63 | 5.23 / 8.96 |
+| PostgreSQL 16 | 0.09 / 0.10 | 4.42 / 7.71 | 0.88 / 1.66 | 4.99 / 7.93 |
+
+Warm = 0 database queries (cache reads only); cold = at most 2 queries.
 
 ## Testing
 

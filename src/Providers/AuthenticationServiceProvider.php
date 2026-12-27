@@ -33,10 +33,14 @@ class AuthenticationServiceProvider extends ServiceProvider
             __DIR__.'/../../config/authentication.php', 'authentication'
         );
 
-        // A config published before 3.1 lacks newer `permissions` keys (mergeConfigFrom is shallow): fill them in.
+        // A config published before 3.1 has none of the menu abilities (mergeConfigFrom is shallow): add those
+        // three only, so keys an app removed on purpose stay removed.
         if (! ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached())) {
-            $defaults = (require __DIR__.'/../../config/authentication.php')['permissions'];
-            config(['authentication.permissions' => array_merge($defaults, (array) config('authentication.permissions', []))]);
+            $permissions = (array) config('authentication.permissions', []);
+            $menu = ['menus_view' => 'System.Menus.View', 'menus_edit' => 'System.Menus.Edit', 'menus_manage' => 'System.Menus.Manage'];
+            if (array_intersect_key($menu, $permissions) === []) {
+                config(['authentication.permissions' => $permissions + $menu]);
+            }
         }
 
         // Old config only warns while authentication:install runs (so the app can be fixed); throws elsewhere.

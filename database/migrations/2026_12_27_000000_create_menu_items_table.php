@@ -13,7 +13,8 @@ return new class extends Migration
                 $table->id();
                 $table->string('key', 191);
                 $table->string('tenant_id', 64)->nullable()->comment('null = base row (all tenants)');
-                $table->string('source', 16)->default('config')->comment('config | custom');
+                $table->string('tenant_scope', 64)->default('')->comment('tenant_id or empty: unique with key (NULLs are never equal)');
+                $table->string('source', 16)->default('config')->comment('config | custom | override');
                 $table->string('label', 100)->nullable()->comment('null on a tenant override = keep the base label');
                 $table->string('icon', 100)->nullable();
                 $table->string('route', 191)->nullable();
@@ -26,7 +27,7 @@ return new class extends Migration
                 $table->boolean('hidden')->default(false);
                 $table->timestamps();
 
-                $table->unique(['tenant_id', 'key']);
+                $table->unique(['tenant_scope', 'key']);
                 $table->index(['tenant_id', 'parent_key', 'order']);
             });
         }

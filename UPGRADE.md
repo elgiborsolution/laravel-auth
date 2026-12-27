@@ -11,8 +11,13 @@ php artisan authentication:sync-menu             # store config menu items
 ```
 
 Attach the `System.Menus.*` permissions to the roles that manage menus. A `config/authentication.php` published
-before 3.1 keeps working: the new `menu`, `menu_discovery` and `menu_cache_ttl` keys use the package defaults, and
-missing `permissions` keys (`menus_view`, `menus_edit`, `menus_manage`) are filled from the defaults.
+before 3.1 keeps working: the new `menu*` keys use the package defaults, and when its `permissions` map has none of
+`menus_view`, `menus_edit`, `menus_manage`, those three are added with their default names. Other keys you removed
+from `permissions` stay removed.
+
+Role and permission caches are now also cleared when `Role` / `Permission` models are saved or deleted and when
+`$role->permissions()` is attached, detached or synced. If you change roles or permissions with raw queries, call
+`ElgiborSolution\Authentication\Support\AuthCache::invalidate()` afterwards.
 
 ## From 2.x to 3.0
 
