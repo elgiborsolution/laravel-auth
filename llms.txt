@@ -5,11 +5,12 @@
 - Routes live under `routes.prefix` (default `api`: `/api/login`, `/api/me`, `/api/roles`, ...).
 - Responses are the 2.x bodies by default; `ELGIBOR_RESPONSE_ENVELOPE=true` switches to `{status, message, data, errors}` (login token in `data.token`).
 - Run `authentication:sync-permissions` (optionally `--dry-run`) after installing any package.
+- `GET /api/me/menu` returns the user's navigation tree (filtered by role permissions, ETag/304); items come from config `menu` keys via `authentication:sync-menu`, tenants override labels/order/visibility but never permissions.
 - Tags use the `v` prefix.
 
 ## Docs
 
-- [README](https://github.com/elgiborsolution/laravel-auth/blob/main/README.md): install, configuration, routes, permissions, two-factor login, upgrading
+- [README](https://github.com/elgiborsolution/laravel-auth/blob/main/README.md): install, configuration, routes, permissions, menu, two-factor login, performance, upgrading
 - [AGENTS.md](https://github.com/elgiborsolution/laravel-auth/blob/main/AGENTS.md): concise reference for developers and AI agents
 - [CHANGELOG](https://github.com/elgiborsolution/laravel-auth/blob/main/CHANGELOG.md)
 - [UPGRADE](https://github.com/elgiborsolution/laravel-auth/blob/main/UPGRADE.md): breaking changes per major with config diffs

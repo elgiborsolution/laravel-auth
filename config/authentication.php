@@ -72,6 +72,9 @@ return [
         'roles_edit' => 'System.Roles.Edit',
         'roles_delete' => 'System.Roles.Delete',
         'permissions_edit' => 'System.Permissions.Edit',
+        'menus_view' => 'System.Menus.View',
+        'menus_edit' => 'System.Menus.Edit',
+        'menus_manage' => 'System.Menus.Manage',
     ],
 
     /*
@@ -173,5 +176,42 @@ return [
         'max_attempts' => 5,
         'uri' => 'login/two-factor',
     ],
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Menu
+    |--------------------------------------------------------------------------
+    |
+    | Navigation items. `php artisan authentication:sync-menu` stores these plus
+    | (with menu_discovery) the `menu` list of every other config file, e.g.
+    | config('inventory.menu'), as base rows; tenants override them through
+    | the API. GET {prefix}/me/menu returns the user's tree.
+    |
+    | Item fields:
+    |   key        lowercase dotted, unique (e.g. 'inventory.documents')
+    |   label      plain text, max 100 (escape it in the frontend)
+    |   icon       optional string
+    |   route      route name (passed through as is), OR
+    |   url        '/relative/path' or 'https://...' (nothing else is accepted)
+    |   parent     key of the parent item; order: int (ascending)
+    |   permission 'Module.Resource.Action' or a list (any of); empty = every signed-in user
+    |   context    'global' (no tenant), 'tenant' (inside a tenant) or 'all'
+    |   badge      class implementing Contracts\MenuBadge (never a closure)
+    |
+    | Showing an item is not authorization: the target route checks its own
+    | permission. Filtering uses the permissions of the user's role.
+    |
+    */
+
+    'menu' => [
+        // ['key' => 'system', 'label' => 'System', 'icon' => 'settings', 'order' => 900],
+        // ['key' => 'system.roles', 'label' => 'Roles', 'parent' => 'system', 'route' => 'roles.index', 'permission' => 'System.Roles.Edit'],
+    ],
+
+    'menu_discovery' => true,
+
+    // Seconds a resolved tree / role permission set stays cached (writes bump the version anyway).
+    'menu_cache_ttl' => 3600,
 
 ];

@@ -9,6 +9,7 @@ composer require elgibor-solution/laravel-authentication
 php artisan authentication:install        # publishes config + migrations, Passport migrations/keys/personal client only when missing, adds api guard + User traits (--force overwrites)
 php artisan migrate
 php artisan authentication:sync-permissions   # creates permission rows for this AND every installed package
+php artisan authentication:sync-menu          # stores config menu items (this + every package's `menu` key)
 ```
 
 - Publish tags: `authentication-config` (config/authentication.php), `authentication-migrations`, `authentication-routes` (copies routes/api.php to routes/auth-api.php; the package still loads its own routes).
@@ -24,7 +25,8 @@ php artisan authentication:sync-permissions   # creates permission rows for this
 - `Gate::before` (registered by the service provider): any ability matching `Module.Resource.Action` is granted when `$user->hasPermissionTo($ability)`; otherwise returns null so app Gates/policies apply. So `can:Inventory.Items.Create`, `Gate::allows()`, `@can` work for every package.
 - `Contracts\TwoFactorProvider`: `isEnabledFor($user): bool`, `verify($user, string $code): bool`, `sendCode($user): ?array`. Default binding `TwoFactor\Laravel2FAProvider` when `elgibor-solution/laravel-2fa` is installed (`bindIf`, so apps can bind their own).
 - `Support\AuthCache`: version-keyed cache for role/permission lists; `invalidate()` after changes (never `Cache::flush()`).
-- Commands: `authentication:install {--force}` (rerun-safe); `authentication:sync-permissions {names?*} {--context=global} {--dry-run}`.
+- Commands: `authentication:install {--force}` (rerun-safe); `authentication:sync-permissions {names?*} {--context=global} {--dry-run}`; `authentication:sync-menu {--dry-run}`.
+- Menu (3.1): `Models\MenuItem` (`menu_items`; `tenant_id` null = base row; `source` `config`|`custom`), `Contracts\MenuResolver::tree($user, ?string $tenant): array` (default `Menu\DefaultMenuResolver`, `bindIf`), `Contracts\MenuBadge::value($user, ?string $tenant): int|string|null`, `Menu\MenuDefinition` (key pattern, URL allow-list, item validation), `Support\ConfigDiscovery::sections($section)` (shared by sync-permissions and sync-menu), `Testing\MenuFake`.
 
 Routes: one `PackageRoutes::api('authentication')` group; paths relative to `routes.prefix` (default `api`, shown below), group middleware = `routes.middleware` (default `['api']`), `auth:api` added in code to protected routes. Spec: `docs/openapi.json`.
 
@@ -45,6 +47,10 @@ Routes: one `PackageRoutes::api('authentication')` group; paths relative to `rou
 | PATCH | /api/permissions/{id}/toggle-status | System.Permissions.Edit | Toggle permission 1/9 |
 | POST | /api/user/{uuid}/reset-password | System.Users.ResetPassword | Set another user's password |
 | GET | /api/user/password-status/{uuid} | System.Users.View | Another user's password status |
+| GET | /api/me/menu | auth:api | User's menu tree; ETag / 304 |
+| GET | /api/menus | System.Menus.View | Base rows + current tenant's rows |
+| POST | /api/menus | System.Menus.Manage (`scope=base`) / System.Menus.Edit (`scope=tenant`) | Custom link or tenant override |
+| PATCH/DELETE | /api/menus/{id} | Manage (base row) / Edit (own tenant row) | Update / delete; other tenant's row = 404 |
 
 ## Config (`config/authentication.php`)
 
@@ -52,6 +58,7 @@ Routes: one `PackageRoutes::api('authentication')` group; paths relative to `rou
 - `login_throttle`: `throttle` params for POST /api/login (default `'5,1'`, null disables).
 - `permissions`: map key => ability guarding this package's admin routes (rename here).
 - `permission_discovery`: `true` (default) makes `sync-permissions` also collect every other config's `permissions` key (flattened); `false` = only `authentication.permissions` + CLI names.
+- `menu`: list of items (`key`, `label`, `icon`, `route` or `url`, `parent`, `order`, `permission` string or any-of list, `context` global|tenant|all, `badge` MenuBadge class); `menu_discovery` (default true) also collects every other config's `menu` key; `menu_cache_ttl` (default 3600 s).
 - `login_fields`: identifier fields accepted at login (`email`, `username`).
 - `login_extra_fields`: extra required login fields (e.g. `tenant_id`), carried into 2FA step.
 - `load_relations`: relations eager-loaded for `/api/me`.
@@ -62,7 +69,7 @@ Routes: one `PackageRoutes::api('authentication')` group; paths relative to `rou
 
 ## Permissions
 
-`System.Users.ResetPassword`, `System.Users.View`, `System.Roles.Create`, `System.Roles.Edit`, `System.Roles.Delete`, `System.Permissions.Edit`.
+`System.Users.ResetPassword`, `System.Users.View`, `System.Roles.Create`, `System.Roles.Edit`, `System.Roles.Delete`, `System.Permissions.Edit`, `System.Menus.View`, `System.Menus.Edit`, `System.Menus.Manage`.
 
 **Central sync for apps.** `php artisan authentication:sync-permissions` is the one command an app runs after installing any Elgibor package. It gathers `authentication.permissions`, CLI `names`, and (unless `permission_discovery` is false) the `permissions` key of every top-level config flattened recursively (list, map or nested map such as accounting's `resource => [action => name]`). Non-string leaves are ignored; discovered strings not matching `^[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*$` are skipped with a warning; invalid auth/CLI names fail the command. `--dry-run` prints `Would create: <name>` and writes nothing. Existing rows are never modified; reruns create nothing. New rows get `status = 1` and `context = --context`.
 
@@ -75,7 +82,7 @@ Packages integrate by exposing `'permissions' => ['key' => 'Module.Resource.Acti
 
 ## Testing in apps
 
-- No fake shipped. Authenticate with `actingAs($user, 'api')` (the package's own tests map the `api` guard to the session driver), create `Role`/`Permission` rows and set `roles_id` to grant abilities.
+- `Testing\MenuFake::fake($tree)` (testing env only) returns a fixed tree; `assertResolvedFor($user, $tenant)`, `assertNotResolved()`. No other fake. Authenticate with `actingAs($user, 'api')` (the package's own tests map the `api` guard to the session driver), create `Role`/`Permission` rows and set `roles_id` to grant abilities.
 - Bind a stub `Contracts\TwoFactorProvider` in the container to test 2FA login flows without laravel-2fa.
 - Run `$this->artisan('authentication:sync-permissions')` in setup to get every package's permission rows.
 
@@ -90,6 +97,10 @@ Packages integrate by exposing `'permissions' => ['key' => 'Module.Resource.Acti
 - Full spec: `docs/openapi.json` (OpenAPI 3.1, request/response schemas, `x-permission`; includes the tenant-login route regardless of `two_step_login.enabled`).
 - Both envelope modes: off = byte-identical to 2.x (golden fixtures `tests/Fixtures/legacy/responses.json`, `LegacyResponsesTest`; never re-record to make a change pass); on = mechanical conversion (login token inside `data`). Login responses are consumed by frontends.
 - Default URLs, route names and middleware never change without a major (route dump before/after).
+- Menu: a tenant override changes only label/icon/order/parent_key/hidden; it can never change an item's permission, route, url, context or badge (API returns 422; the resolver ignores such columns on override rows).
+- Menu URLs: only `/relative` (not `//`) or `https://host`; no whitespace, control characters or backslashes. Labels are plain text (frontends escape).
+- Menu cache: keyed by `AuthCache` version + tenant + role permission set; every menu write, sync-menu change and role/permission change calls `AuthCache::invalidate()`. Cold build <= 2 queries, warm 0 (tests in `tests/Feature/MenuTest.php`). Showing an item is not authorization.
+- `sync-menu` never touches tenant rows or `hidden`.
 - Admin route abilities come from `authentication.permissions` (configurable), not hard-coded strings.
 
 ## Working on this repo
@@ -97,5 +108,5 @@ Packages integrate by exposing `'permissions' => ['key' => 'Module.Resource.Acti
 - `composer install`, `composer test` (PHPUnit + Orchestra Testbench, tests in `tests/Feature`, base `tests/TestCase.php`), `composer validate --strict`, `composer audit`.
 - `composer openapi` regenerates `docs/openapi.json` (dedoc/scramble via Testbench, `tools/openapi.php`); `composer openapi:check` fails if it is stale (CI, PHP 8.4/Laravel 13 cell). Rerun after changing routes, controllers, validation rules or models.
 - `composer analyse`: PHPStan level 5 with `phpstan-baseline.neon` (fix new findings, don't baseline them). `vendor/bin/esol-lint readme README.md` checks the required README headings.
-- CI (`.github/workflows/ci.yml`): PHP 8.3/8.4 x Laravel 12/13 (4 cells); the 8.4/13 cell also runs openapi:check, analyse and the README lint.
+- CI (`.github/workflows/ci.yml`): PHP 8.3/8.4 x Laravel 12/13 (4 cells); the 8.4/13 cell also runs openapi:check, analyse and the README lint; a `database` job runs `--group database` on MySQL 8.4 and PostgreSQL 16 (`TEST_DB_DRIVER` + `DB_*` env). `--group performance` (excluded by default) is the menu benchmark.
 - CHANGELOG.md (Keep a Changelog) entry per change; SemVer; tags use prefix `v` (e.g. `v3.0.0`). Breaking changes get an UPGRADE.md section. New config key/command/option = minor, docs-only = patch, breaking = major.

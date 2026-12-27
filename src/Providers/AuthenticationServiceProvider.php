@@ -3,7 +3,11 @@
 namespace ElgiborSolution\Authentication\Providers;
 
 use ElgiborSolution\Authentication\Console\InstallCommand;
+use Illuminate\Contracts\Foundation\CachesConfiguration;
+use ElgiborSolution\Authentication\Console\SyncMenuCommand;
 use ElgiborSolution\Authentication\Console\SyncPermissionsCommand;
+use ElgiborSolution\Authentication\Contracts\MenuResolver;
+use ElgiborSolution\Authentication\Menu\DefaultMenuResolver;
 use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Models\Permission;
 use ElgiborSolution\Authentication\TwoFactor\Laravel2FAProvider;
@@ -29,8 +33,16 @@ class AuthenticationServiceProvider extends ServiceProvider
             __DIR__.'/../../config/authentication.php', 'authentication'
         );
 
+        // A config published before 3.1 lacks newer `permissions` keys (mergeConfigFrom is shallow): fill them in.
+        if (! ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached())) {
+            $defaults = (require __DIR__.'/../../config/authentication.php')['permissions'];
+            config(['authentication.permissions' => array_merge($defaults, (array) config('authentication.permissions', []))]);
+        }
+
         // Old config only warns while authentication:install runs (so the app can be fixed); throws elsewhere.
         LegacyConfig::installCommand('authentication', 'authentication:install');
+
+        $this->app->bindIf(MenuResolver::class, DefaultMenuResolver::class);
 
         // Default second factor when laravel-2fa is installed; apps may bind their own.
         if (class_exists(TwoFAService::class)) {
@@ -80,6 +92,7 @@ class AuthenticationServiceProvider extends ServiceProvider
             $this->commands([
                 InstallCommand::class,
                 SyncPermissionsCommand::class,
+                SyncMenuCommand::class,
             ]);
         }
     }

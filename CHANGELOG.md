@@ -2,6 +2,31 @@
 
 All notable changes to this package are documented here ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org/)).
 
+## [3.1.0] - 2026-12-27
+
+### Added
+- Menu management (`menu_items` table, new migration `2026_12_27_000000_create_menu_items_table`):
+  - Items declared in `config('authentication.menu')` and, with `menu_discovery` (default on), every other
+    config's `menu` list; `php artisan authentication:sync-menu [--dry-run]` stores them as base rows (removes
+    dropped ones, never touches tenant rows or the base `hidden` flag).
+  - `GET {prefix}/me/menu`: the user's tree, filtered server-side by role permissions (`permission` = any of)
+    and tenant context, with tenant overrides and custom links applied; `ETag` / `If-None-Match` → `304`.
+  - Admin API `GET/POST {prefix}/menus`, `PATCH/DELETE {prefix}/menus/{id}` with `System.Menus.View`,
+    `System.Menus.Edit` (own tenant: rename, reorder, hide, re-parent, custom links) and
+    `System.Menus.Manage` (base rows). Overrides cannot change an item's permission, route, url or context.
+  - `url` accepts only `/relative` paths and `https://` URLs; labels are plain text (max 100), stored as is.
+  - Badges via `Contracts\MenuBadge` classes; `Contracts\MenuResolver` + `Testing\MenuFake` for app tests.
+  - Cached per (tenant, permission set, menu version); role/permission changes, menu writes and sync bump the
+    version. Cold build 2 queries, warm 0 (tested); p50/p95 in README "Performance".
+- Index on `role_permissions.roles_id` when missing (PostgreSQL does not index foreign keys).
+- CI: MySQL 8.4 and PostgreSQL 16 job for the database tests (`--group database`).
+
+### Changed
+- `authentication:sync-permissions` discovery shares `Support\ConfigDiscovery` with `sync-menu` (same behaviour).
+- `authentication:install` prints `authentication:sync-menu` as a next step.
+- `authentication.permissions` keys missing from a published config are filled from the package defaults, so
+  a config published before 3.1 gets the `System.Menus.*` abilities.
+
 ## [3.0.0] - 2026-12-26
 
 ### Breaking

@@ -1,5 +1,19 @@
 # Upgrade guide
 
+## From 3.0 to 3.1
+
+No breaking changes. 3.1 adds menu management:
+
+```bash
+php artisan migrate                              # menu_items table + role_permissions(roles_id) index
+php artisan authentication:sync-permissions      # System.Menus.View / Edit / Manage
+php artisan authentication:sync-menu             # store config menu items
+```
+
+Attach the `System.Menus.*` permissions to the roles that manage menus. A `config/authentication.php` published
+before 3.1 keeps working: the new `menu`, `menu_discovery` and `menu_cache_ttl` keys use the package defaults, and
+missing `permissions` keys (`menus_view`, `menus_edit`, `menus_manage`) are filled from the defaults.
+
 ## From 2.x to 3.0
 
 Requires elgibor-solution/laravel-support ^1.1 (installed automatically), PHP ^8.3, Laravel 12 or 13

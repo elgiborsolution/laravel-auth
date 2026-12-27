@@ -1,6 +1,7 @@
 <?php
 
 use ElgiborSolution\Authentication\Http\Controllers\AuthController;
+use ElgiborSolution\Authentication\Http\Controllers\MenuController;
 use ElgiborSolution\Authentication\Http\Controllers\PermissionController;
 use ElgiborSolution\Authentication\Http\Controllers\RoleController;
 use ElgiborSolution\Authentication\Http\Controllers\UserController;
@@ -43,4 +44,11 @@ Route::middleware('auth:api')->group(function () {
     Route::put('roles/status/{id}', [RoleController::class, 'status'])->middleware($can('roles_edit'));
     Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware($can('roles_delete'));
     Route::patch('permissions/{id}/toggle-status', [PermissionController::class, 'toggleStatus'])->middleware($can('permissions_edit'));
+
+    // Menu: own tree, and admin rows (write permission depends on the row: Edit = own tenant, Manage = base)
+    Route::get('me/menu', [MenuController::class, 'me']);
+    Route::get('menus', [MenuController::class, 'index'])->middleware($can('menus_view'));
+    Route::post('menus', [MenuController::class, 'store']);
+    Route::patch('menus/{id}', [MenuController::class, 'update']);
+    Route::delete('menus/{id}', [MenuController::class, 'destroy']);
 });
