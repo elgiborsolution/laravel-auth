@@ -3,6 +3,7 @@
 namespace ElgiborSolution\Authentication\Console;
 
 use ElgiborSolution\Authentication\Models\Permission;
+use ElgiborSolution\Authentication\Support\ConfigDiscovery;
 use Illuminate\Console\Command;
 use Illuminate\Support\Arr;
 
@@ -65,12 +66,7 @@ class SyncPermissionsCommand extends Command
     protected function discover(): array
     {
         $found = [];
-        foreach (config()->all() as $key => $section) {
-            $list = is_array($section) ? ($section['permissions'] ?? null) : null;
-            if ($key === 'authentication' || ! is_array($list)) {
-                continue;
-            }
-
+        foreach (ConfigDiscovery::sections('permissions') as $key => $list) {
             foreach (array_filter(Arr::flatten($list), 'is_string') as $name) {
                 if (Permission::isValidName($name)) {
                     $found[] = $name;

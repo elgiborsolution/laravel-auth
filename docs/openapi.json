@@ -1179,6 +1179,933 @@
                 ]
             }
         },
+        "/api/me/menu": {
+            "get": {
+                "description": "Filtered server-side by the user's role permissions and the current tenant (overrides and custom links\napplied). Supports `If-None-Match`: an unchanged menu answers `304 Not Modified` without a body.",
+                "operationId": "menu.me",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "properties": {
+                                                    "badge": {
+                                                        "type": [
+                                                            "integer",
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "children": {
+                                                        "items": {
+                                                            "additionalProperties": {},
+                                                            "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                    },
+                                                    "icon": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "key": {
+                                                        "type": "string"
+                                                    },
+                                                    "label": {
+                                                        "type": "string"
+                                                    },
+                                                    "route": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "url": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "key",
+                                                    "label",
+                                                    "icon",
+                                                    "route",
+                                                    "url",
+                                                    "badge",
+                                                    "children"
+                                                ],
+                                                "type": "object"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "The tree (envelope on: same `data`, plus `errors: null`)."
+                    },
+                    "304": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "Not modified: the menu still matches the `If-None-Match` ETag (empty body)."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                },
+                "summary": "The signed-in user's menu tree",
+                "tags": [
+                    "Menu"
+                ]
+            }
+        },
+        "/api/menus": {
+            "get": {
+                "description": "Requires permission: `System.Menus.View`.",
+                "operationId": "menu.index",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "properties": {
+                                                    "badge": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "context": {
+                                                        "type": "string"
+                                                    },
+                                                    "hidden": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "icon": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "key": {
+                                                        "type": "string"
+                                                    },
+                                                    "label": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "order": {
+                                                        "type": [
+                                                            "integer",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "parent_key": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "permission": {
+                                                        "items": {
+                                                            "type": "string"
+                                                        },
+                                                        "type": [
+                                                            "array",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "route": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "source": {
+                                                        "type": "string"
+                                                    },
+                                                    "tenant_id": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "url": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "key",
+                                                    "tenant_id",
+                                                    "source",
+                                                    "label",
+                                                    "icon",
+                                                    "route",
+                                                    "url",
+                                                    "parent_key",
+                                                    "order",
+                                                    "permission",
+                                                    "context",
+                                                    "badge",
+                                                    "hidden"
+                                                ],
+                                                "type": "object"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Rows (envelope on: plus `errors: null`)."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Menu rows for editing: base rows plus the current tenant's overrides and custom links",
+                "tags": [
+                    "Menu"
+                ],
+                "x-permission": "System.Menus.View"
+            },
+            "post": {
+                "description": "`scope=base` (permission System.Menus.Manage) adds a global custom link. `scope=tenant` (System.Menus.Edit)\nacts in the current tenant: with the `key` of a base item it saves that tenant's override (label, icon,\norder, parent_key, hidden only; `parent_key: null` = move to the top level), otherwise it adds a custom link.\n\nRequires permission: `System.Menus.Edit`, `System.Menus.Manage`.",
+                "operationId": "menu.store",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "context": {
+                                        "description": "Base custom links only: global, tenant or all.",
+                                        "type": "string"
+                                    },
+                                    "hidden": {
+                                        "description": "Hide the item.",
+                                        "type": "boolean"
+                                    },
+                                    "icon": {
+                                        "description": "Icon name.",
+                                        "type": "string"
+                                    },
+                                    "key": {
+                                        "description": "Lowercase dotted key. A base item key with scope=tenant saves an override; omit for a generated custom key.",
+                                        "type": "string"
+                                    },
+                                    "label": {
+                                        "description": "Plain text, max 100 (required for new links; on an override: the tenant's label).",
+                                        "type": "string"
+                                    },
+                                    "order": {
+                                        "description": "Sort order among siblings (ascending).",
+                                        "type": "integer"
+                                    },
+                                    "parent_key": {
+                                        "description": "Key of the parent item (on an override: null = top level).",
+                                        "type": "string"
+                                    },
+                                    "permission": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string"
+                                            },
+                                            {
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "type": "array"
+                                            }
+                                        ],
+                                        "description": "Custom links only: Module.Resource.Action, or a list (any of)."
+                                    },
+                                    "route": {
+                                        "description": "Custom links only: route name (letters, digits, _ . -; max 191).",
+                                        "type": "string"
+                                    },
+                                    "scope": {
+                                        "description": "`base` (System.Menus.Manage) or `tenant` (System.Menus.Edit, current tenant).",
+                                        "type": "string"
+                                    },
+                                    "url": {
+                                        "description": "Custom links only: `/relative/path` or `https://` URL.",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "scope"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "badge": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "context": {
+                                                    "type": "string"
+                                                },
+                                                "hidden": {
+                                                    "type": "boolean"
+                                                },
+                                                "icon": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "id": {
+                                                    "type": "integer"
+                                                },
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "label": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "order": {
+                                                    "type": [
+                                                        "integer",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "parent_key": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "permission": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "route": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "source": {
+                                                    "type": "string"
+                                                },
+                                                "tenant_id": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "url": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "key",
+                                                "tenant_id",
+                                                "source",
+                                                "label",
+                                                "icon",
+                                                "route",
+                                                "url",
+                                                "parent_key",
+                                                "order",
+                                                "permission",
+                                                "context",
+                                                "badge",
+                                                "hidden"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Existing override updated."
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "badge": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "context": {
+                                                    "type": "string"
+                                                },
+                                                "hidden": {
+                                                    "type": "boolean"
+                                                },
+                                                "icon": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "id": {
+                                                    "type": "integer"
+                                                },
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "label": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "order": {
+                                                    "type": [
+                                                        "integer",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "parent_key": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "permission": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "route": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "source": {
+                                                    "type": "string"
+                                                },
+                                                "tenant_id": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "url": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "key",
+                                                "tenant_id",
+                                                "source",
+                                                "label",
+                                                "icon",
+                                                "route",
+                                                "url",
+                                                "parent_key",
+                                                "order",
+                                                "permission",
+                                                "context",
+                                                "badge",
+                                                "hidden"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Created (an existing override is updated: 200)."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                },
+                "summary": "Create a custom link, or a tenant override of a base item",
+                "tags": [
+                    "Menu"
+                ],
+                "x-permission": [
+                    "System.Menus.Edit",
+                    "System.Menus.Manage"
+                ]
+            }
+        },
+        "/api/menus/{id}": {
+            "delete": {
+                "description": "Deleting an override makes the tenant fall back to the base item. Config items are removed from config\ninstead (then `authentication:sync-menu`).\n\nRequires permission: `System.Menus.Edit`, `System.Menus.Manage`.",
+                "operationId": "menu.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "const": "Menu item deleted successfully",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "menu": {
+                                                    "maxItems": 1,
+                                                    "minItems": 1,
+                                                    "prefixItems": [
+                                                        {
+                                                            "const": "Menu item not found.",
+                                                            "type": "string"
+                                                        }
+                                                    ],
+                                                    "type": "array"
+                                                }
+                                            },
+                                            "required": [
+                                                "menu"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "const": "Menu item not found.",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 404,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "menu": {
+                                                    "maxItems": 1,
+                                                    "minItems": 1,
+                                                    "prefixItems": [
+                                                        {
+                                                            "const": "Config items are removed from config (then authentication:sync-menu).",
+                                                            "type": "string"
+                                                        }
+                                                    ],
+                                                    "type": "array"
+                                                }
+                                            },
+                                            "required": [
+                                                "menu"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "const": "Validation Error",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 422,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                },
+                "summary": "Delete a custom link or a tenant override",
+                "tags": [
+                    "Menu"
+                ],
+                "x-permission": [
+                    "System.Menus.Edit",
+                    "System.Menus.Manage"
+                ]
+            },
+            "patch": {
+                "description": "Base rows need System.Menus.Manage (config items: only `hidden`; change the rest in config and run\n`authentication:sync-menu`). Tenant rows need System.Menus.Edit and must belong to the current tenant.\n\nRequires permission: `System.Menus.Edit`, `System.Menus.Manage`.",
+                "operationId": "menu.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "context": {
+                                        "description": "Base custom links only: global, tenant or all.",
+                                        "type": "string"
+                                    },
+                                    "hidden": {
+                                        "description": "Hide the item.",
+                                        "type": "boolean"
+                                    },
+                                    "icon": {
+                                        "description": "Icon name.",
+                                        "type": "string"
+                                    },
+                                    "label": {
+                                        "description": "Plain text, max 100 (required for new links; on an override: the tenant's label).",
+                                        "type": "string"
+                                    },
+                                    "order": {
+                                        "description": "Sort order among siblings (ascending).",
+                                        "type": "integer"
+                                    },
+                                    "parent_key": {
+                                        "description": "Key of the parent item (on an override: null = top level).",
+                                        "type": "string"
+                                    },
+                                    "permission": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string"
+                                            },
+                                            {
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "type": "array"
+                                            }
+                                        ],
+                                        "description": "Custom links only: Module.Resource.Action, or a list (any of)."
+                                    },
+                                    "route": {
+                                        "description": "Custom links only: route name (letters, digits, _ . -; max 191).",
+                                        "type": "string"
+                                    },
+                                    "url": {
+                                        "description": "Custom links only: `/relative/path` or `https://` URL.",
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "badge": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "context": {
+                                                    "type": "string"
+                                                },
+                                                "hidden": {
+                                                    "type": "boolean"
+                                                },
+                                                "icon": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "id": {
+                                                    "type": "integer"
+                                                },
+                                                "key": {
+                                                    "type": "string"
+                                                },
+                                                "label": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "order": {
+                                                    "type": [
+                                                        "integer",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "parent_key": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "permission": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "route": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "source": {
+                                                    "type": "string"
+                                                },
+                                                "tenant_id": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "url": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "key",
+                                                "tenant_id",
+                                                "source",
+                                                "label",
+                                                "icon",
+                                                "route",
+                                                "url",
+                                                "parent_key",
+                                                "order",
+                                                "permission",
+                                                "context",
+                                                "badge",
+                                                "hidden"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Updated row."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                },
+                "summary": "Update a menu row",
+                "tags": [
+                    "Menu"
+                ],
+                "x-permission": [
+                    "System.Menus.Edit",
+                    "System.Menus.Manage"
+                ]
+            }
+        },
         "/api/permissions": {
             "get": {
                 "operationId": "permissions.index",

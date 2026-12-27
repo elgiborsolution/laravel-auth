@@ -3,7 +3,11 @@
 namespace ElgiborSolution\Authentication\Providers;
 
 use ElgiborSolution\Authentication\Console\InstallCommand;
+use Illuminate\Contracts\Foundation\CachesConfiguration;
+use ElgiborSolution\Authentication\Console\SyncMenuCommand;
 use ElgiborSolution\Authentication\Console\SyncPermissionsCommand;
+use ElgiborSolution\Authentication\Contracts\MenuResolver;
+use ElgiborSolution\Authentication\Menu\DefaultMenuResolver;
 use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Models\Permission;
 use ElgiborSolution\Authentication\TwoFactor\Laravel2FAProvider;
@@ -29,8 +33,20 @@ class AuthenticationServiceProvider extends ServiceProvider
             __DIR__.'/../../config/authentication.php', 'authentication'
         );
 
+        // A config published before 3.1 has none of the menu abilities (mergeConfigFrom is shallow): add those
+        // three only, so keys an app removed on purpose stay removed.
+        if (! ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached())) {
+            $permissions = (array) config('authentication.permissions', []);
+            $menu = ['menus_view' => 'System.Menus.View', 'menus_edit' => 'System.Menus.Edit', 'menus_manage' => 'System.Menus.Manage'];
+            if (array_intersect_key($menu, $permissions) === []) {
+                config(['authentication.permissions' => $permissions + $menu]);
+            }
+        }
+
         // Old config only warns while authentication:install runs (so the app can be fixed); throws elsewhere.
         LegacyConfig::installCommand('authentication', 'authentication:install');
+
+        $this->app->bindIf(MenuResolver::class, DefaultMenuResolver::class);
 
         // Default second factor when laravel-2fa is installed; apps may bind their own.
         if (class_exists(TwoFAService::class)) {
@@ -80,6 +96,7 @@ class AuthenticationServiceProvider extends ServiceProvider
             $this->commands([
                 InstallCommand::class,
                 SyncPermissionsCommand::class,
+                SyncMenuCommand::class,
             ]);
         }
     }

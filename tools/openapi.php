@@ -46,7 +46,12 @@ $knobs = [
     // Extra URI prefixes to document (closure routes / controllers outside the package namespace).
     'paths' => [],
     // Abilities checked inside controllers/services (not `can:` middleware): 'METHOD uri' => ability.
-    'abilities' => [],
+    'abilities' => [
+        // Menu writes: checked in MenuController per row, one of (base rows: Manage; tenant rows: Edit, own tenant).
+        'POST api/menus' => ['System.Menus.Edit', 'System.Menus.Manage'],
+        'PATCH api/menus/{id}' => ['System.Menus.Edit', 'System.Menus.Manage'],
+        'DELETE api/menus/{id}' => ['System.Menus.Edit', 'System.Menus.Manage'],
+    ],
     // Webhook routes: URI prefix => request header carrying the signature.
     'webhooks' => [],
     // Migrations to run on in-memory sqlite so Scramble can read model columns ([] = skip).

@@ -23,7 +23,9 @@ Build secure, scalable API authentication processes with built-in role & permiss
   - [Public Authentication Routes](#public-authentication-routes)
   - [Authorization Admin Routes](#authorization-admin-routes)
 - [Permissions](#permissions)
+- [Menu](#menu)
 - [Events](#events)
+- [Performance](#performance)
 - [Testing](#testing)
 - [Upgrading](#upgrading)
 
@@ -395,6 +397,11 @@ require it (see [Permissions](#permissions)); without it they return `403`.
 | **PATCH** | `/permissions/{id}/toggle-status` | Toggle permission status (Active 1 / Inactive 9) | `System.Permissions.Edit` |
 | **POST** | `/user/{uuid}/reset-password` | Set another user's password | `System.Users.ResetPassword` |
 | **GET** | `/user/password-status/{uuid}` | Read another user's password status | `System.Users.View` |
+| **GET** | `/me/menu` | The signed-in user's menu tree (ETag, `304`) | — |
+| **GET** | `/menus` | Base menu rows plus the current tenant's rows | `System.Menus.View` |
+| **POST** | `/menus` | Add a custom link or save a tenant override | `System.Menus.Manage` (base) / `System.Menus.Edit` (tenant) |
+| **PATCH** | `/menus/{id}` | Update a menu row | as above |
+| **DELETE** | `/menus/{id}` | Delete a custom link or override | as above |
 
 `POST /reset-password` (change your own password) now requires `current_password`
 in addition to `password` and `password_confirmation`.
@@ -418,6 +425,9 @@ This package's admin routes use (names configurable in `config/authentication.ph
 | `System.Users.View` | Read another user's password status |
 | `System.Roles.Create` / `Edit` / `Delete` | Manage roles (Edit also covers role status) |
 | `System.Permissions.Edit` | Toggle a permission active/inactive |
+| `System.Menus.View` | List menu rows (`GET /menus`) |
+| `System.Menus.Edit` | Custom links and overrides in the current tenant |
+| `System.Menus.Manage` | Global custom links; hide config items |
 
 ### Syncing permissions from every package
 
@@ -452,11 +462,142 @@ Treat `System.Roles.Edit` / `System.Roles.Create` and `System.Users.ResetPasswor
 
 `POST /api/login` is rate limited by `login_throttle` (default `5,1`: 5 attempts per minute per IP, successful ones included). Behind a load balancer or reverse proxy, configure Laravel's trusted proxies, or every user shares the proxy's IP and its limit.
 
+## Menu
+
+Since 3.1.0 the package stores navigation items and returns each user the tree they may see.
+
+### Defining items
+
+Declare items in `config/authentication.php` → `menu`, or in the `menu` key of your package's config
+(`config('inventory.menu')`; discovered like permissions, turn off with `'menu_discovery' => false`):
+
+```php
+'menu' => [
+    ['key' => 'inventory', 'label' => 'Inventory', 'icon' => 'box', 'order' => 100],
+    ['key' => 'inventory.items', 'label' => 'Items', 'parent' => 'inventory',
+     'route' => 'inventory.items.index', 'permission' => 'Inventory.Items.View'],
+    ['key' => 'inventory.reports', 'label' => 'Reports', 'parent' => 'inventory',
+     'url' => '/inventory/reports', 'permission' => ['Inventory.Reports.View', 'Inventory.Reports.Export']],
+],
+```
+
+| Field | Rule |
+| :--- | :--- |
+| `key` | Lowercase dotted, unique (`^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)*$`) |
+| `label` | Plain text, max 100 characters |
+| `icon` | Optional string |
+| `route` / `url` | One or neither. `route` is a route name (`^[A-Za-z0-9_.-]{1,191}$`); `url` must be `/relative/path` or `https://host/...` |
+| `parent` | Key of the parent item; at most `menu_max_depth` levels (default 5) |
+| `order` | Integer, ascending among siblings (ties by key) |
+| `permission` | `Module.Resource.Action` or a list of them (any of); empty = every signed-in user |
+| `context` | `global` (no tenant), `tenant` (inside a tenant) or `all` (default) |
+| `badge` | Class implementing `Contracts\MenuBadge` |
+
+Then store them as base rows:
+
+```bash
+php artisan authentication:sync-menu --dry-run   # list what would change
+php artisan authentication:sync-menu
+```
+
+It creates, updates and deletes config rows to match config. Invalid items in `authentication.menu`, duplicate
+keys and items nested deeper than `menu_max_depth` fail the command; invalid discovered items are skipped with a
+warning, and so are parent loops (those items are not shown). When it deletes an item it also deletes the tenants'
+overrides of it (and reports how many). It never touches tenant custom links or the `hidden` flag, and warns when a
+new key equals a tenant custom link's key (the config item wins; rename the link). Run
+`authentication:sync-permissions` too, so the menu's permissions exist.
+
+### Reading the tree
+
+`GET /api/me/menu` returns nested nodes `{key, label, icon, route, url, badge, children}` for the current context
+(the tenant comes from the user's tenant attribute or `X-Tenant`, as elsewhere). A config item is shown when the
+user's active role holds one of its active permissions **and** one of each config ancestor's permissions, taken from
+the config tree, and no config ancestor is hidden or limited to another context; so a tenant moving an item
+elsewhere never shows it to more users. Children of a hidden item are
+dropped, groups with no target and no visible children are dropped, and nothing deeper than `menu_max_depth` is
+returned. The response carries an `ETag`; send it back in `If-None-Match` to get `304 Not Modified`.
+
+The tree is cached per role permission set and tenant for `menu_cache_ttl` seconds (default 3600). These bump the
+auth cache version, so the next request rebuilds the tree:
+
+- any menu write (it clears the cached menus of every tenant, not only the writer's);
+- an `authentication:sync-menu` run that changed something;
+- saving or deleting a `Role` or `Permission` model, and `attach` / `detach` / `sync` / `toggle` /
+  `updateExistingPivot` on `$role->permissions()` or `$permission->roles()` (again after the surrounding
+  transaction commits). A save clears the cache even when nothing changed, so don't save roles or permissions on
+  every request.
+
+Changes written around Eloquent (`DB::table(...)`, mass `Permission::where(...)->update(...)`, SQL) do not; call
+`ElgiborSolution\Authentication\Support\AuthCache::invalidate()` after them. A rebuild takes at most two queries;
+a cached request makes 0 database queries (badges excepted; cache reads depend on your cache store).
+
+### Tenant overrides and custom links
+
+With `System.Menus.Edit`, inside a tenant, `POST /api/menus` with `scope=tenant`:
+
+- and the `key` of a base item saves that tenant's override (`source: override` in `GET /api/menus`): `label`,
+  `icon`, `order`, `parent_key` (`null` = top level) and `hidden`. Sending `permission`, `route`, `url`, `context`
+  or `badge` is rejected with `422`. An override never changes who may see an item: moving it keeps the
+  permissions of its config ancestors, and an override whose base item is gone is never shown or editable as a link.
+- with any other (or no) `key` adds a custom link for the tenant (at most `menu_max_custom_links`, default 200).
+
+With `System.Menus.Manage`, `scope=base` adds a global custom link (deleting one also deletes the tenants' overrides
+of it), and `PATCH /api/menus/{id}` can set `hidden` on config items (the rest comes from config). Rows of another
+tenant answer `404`. A `parent_key` that would create a loop or nest deeper than `menu_max_depth` answers `422`, and
+so does a key another request stored first.
+
+### Security notes
+
+- Showing or hiding an item is not authorization. Protect every target route with its own permission.
+- Filtering uses role permissions only; Gates you define in your app are not consulted.
+- Labels are stored as plain text. Escape them when rendering.
+- URLs outside the allow-list above (other schemes, `//host`, `user@host`, whitespace and Unicode spaces, control
+  characters, backslashes) are rejected by the API and by `authentication:sync-menu`. Any https host is allowed
+  unless you list the allowed hosts in `menu_url_hosts` (e.g. `['erp.example.com']`); relative paths always pass.
+
+### Badges
+
+```php
+use ElgiborSolution\Authentication\Contracts\MenuBadge;
+use Illuminate\Contracts\Auth\Authenticatable;
+
+class OpenOrdersBadge implements MenuBadge
+{
+    public function value(Authenticatable $user, ?string $tenant): int|string|null
+    {
+        return Order::where('status', 'open')->count() ?: null;
+    }
+}
+```
+
+Badges are resolved on every request, after the cache. Keep them cheap. A badge that throws is reported through
+your exception handler and shows `null`; the menu still loads.
+
+### Custom resolver and testing
+
+Bind your own `Contracts\MenuResolver` to replace the tree logic. In tests, `MenuFake::fake($tree)` returns a fixed
+tree and offers `assertResolvedFor($user, $tenant)` and `assertNotResolved()`.
+
 ## Events
 
 - `ElgiborSolution\Authentication\Events\UserAuthenticated` (`$user`, `$request`): dispatched synchronously right
   before a token is issued (after the password, or after the 2FA code for 2FA users). A listener returning `false`, a
   string or an array cancels the login with a `401` (see [Custom Login Validation](#advanced-custom-login-validation)).
+
+## Performance
+
+`tests/Performance/MenuBenchmarkTest.php` (`vendor/bin/phpunit --group performance`) resolves a 300-item menu (30
+groups with 8 links each, plus 30 top-level links; the user holds half the permissions) 300 times. Cold = cache version bumped
+before each run. Measured on 2 vCPU Intel Xeon Gold 6138 @ 2.00GHz (shared host, load average about 2), PHP 8.4.25,
+array cache; median of three runs per database, in ms:
+
+| Database | Resolver warm p50 / p95 | Resolver cold p50 / p95 | HTTP warm p50 / p95 | HTTP cold p50 / p95 |
+| :--- | :--- | :--- | :--- | :--- |
+| SQLite | 0.11 / 0.12 | 2.53 / 3.56 | 0.87 / 2.63 | 3.64 / 6.43 |
+| MySQL 8.4 | 0.09 / 0.51 | 3.91 / 7.24 | 0.99 / 1.63 | 5.23 / 8.96 |
+| PostgreSQL 16 | 0.09 / 0.10 | 4.42 / 7.71 | 0.88 / 1.66 | 4.99 / 7.93 |
+
+Warm = 0 database queries (cache reads only); cold = at most 2 queries.
 
 ## Testing
 

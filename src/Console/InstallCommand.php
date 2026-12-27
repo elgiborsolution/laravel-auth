@@ -60,6 +60,7 @@ class InstallCommand extends Command
         $this->nextSteps([
             'php artisan migrate',
             'php artisan authentication:sync-permissions (creates the permissions listed in config/authentication.php and every package config)',
+            'php artisan authentication:sync-menu (stores the menu items of config/authentication.php and every package config)',
         ]);
         
         if ($isTenancy) {

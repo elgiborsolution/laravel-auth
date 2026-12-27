@@ -2,10 +2,13 @@
 
 namespace ElgiborSolution\Authentication\Models;
 
+use ElgiborSolution\Authentication\Models\Concerns\InvalidatesAuthCache;
 use Illuminate\Database\Eloquent\Model;
 
 class Permission extends Model
 {
+    use InvalidatesAuthCache;
+
     /**
      * Module.Resource.Action, each segment PascalCase (e.g. System.Users.Edit).
      */
