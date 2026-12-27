@@ -16,7 +16,8 @@ All notable changes to this package are documented here ([Keep a Changelog](http
     `System.Menus.Manage` (base rows). Overrides cannot change an item's permission, route, url or context.
   - `url` accepts only `/relative` paths and `https://` URLs; labels are plain text (max 100), stored as is.
   - Badges via `Contracts\MenuBadge` classes; `Contracts\MenuResolver` + `Testing\MenuFake` for app tests.
-  - A config item also needs one permission of each config ancestor, so a tenant re-parent cannot widen access.
+  - A config item also needs one permission of each config ancestor, and no hidden or out-of-context config
+    ancestor, so a tenant re-parent cannot widen access.
     Overrides are stored as `source=override`; sync and base deletes remove overrides of removed items.
   - Limits: `menu_max_depth` (5), `menu_max_custom_links` per tenant (200), optional `menu_url_hosts`; parent
     loops and too-deep parents answer 422; `route` must be a route name; base keys are unique (`tenant_scope`).

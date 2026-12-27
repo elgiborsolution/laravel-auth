@@ -72,10 +72,13 @@ class DefaultMenuResolver implements MenuResolver
                 $items[$row->key] = (array) $row;
             }
         }
-        // A base item's requirement includes every base ancestor's permission, so moving it never widens access.
+        // A base item inherits every base ancestor's permission, hidden flag and context, so moving it never
+        // widens access.
+        $contexts = $tenant === null ? ['global', 'all'] : ['tenant', 'all'];
         $requires = [];
+        $blocked = [];
         foreach ($items as $key => $item) {
-            $requires[$key] = $this->ancestorPermissions($key, $items);
+            [$requires[$key], $blocked[$key]] = $this->ancestorRules($key, $items, $contexts);
         }
         foreach ($rows as $row) {
             if ($row->tenant_id === null) {
@@ -100,10 +103,9 @@ class DefaultMenuResolver implements MenuResolver
         }
 
         $allowed = array_flip($permissions);
-        $contexts = $tenant === null ? ['global', 'all'] : ['tenant', 'all'];
         $children = [];
         foreach ($items as $key => $item) {
-            $visible = ! $item['hidden'] && in_array($item['context'], $contexts, true);
+            $visible = ! $item['hidden'] && ! ($blocked[$key] ?? false) && in_array($item['context'], $contexts, true);
             foreach ($requires[$key] as $anyOf) {
                 $visible = $visible && ($anyOf === [] || array_intersect_key(array_flip($anyOf), $allowed) !== []);
             }
@@ -133,21 +135,27 @@ class DefaultMenuResolver implements MenuResolver
     }
 
     /**
-     * Permission "any of" lists of a base item and each of its base ancestors (cycle- and depth-safe).
+     * Permission "any of" lists of a base item and each of its base ancestors, and whether a base ancestor is
+     * hidden or outside the current context (cycle-safe).
      *
      * @param  array<string, array<string, mixed>>  $items
-     * @return list<list<string>>
+     * @param  list<string>  $contexts
+     * @return array{0: list<list<string>>, 1: bool}
      */
-    private function ancestorPermissions(string $key, array $items): array
+    private function ancestorRules(string $key, array $items, array $contexts): array
     {
         $lists = [];
+        $blocked = false;
         $seen = [];
         for ($k = $key; $k !== null && isset($items[$k]) && ! isset($seen[$k]); $k = $items[$k]['parent_key']) {
             $seen[$k] = true;
             $lists[] = $this->decode($items[$k]['permission']);
+            if ($k !== $key) {
+                $blocked = $blocked || (bool) $items[$k]['hidden'] || ! in_array($items[$k]['context'], $contexts, true);
+            }
         }
 
-        return $lists;
+        return [$lists, $blocked];
     }
 
     /** @return list<string> */

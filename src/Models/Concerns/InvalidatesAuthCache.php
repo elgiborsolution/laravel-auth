@@ -11,14 +11,14 @@ use Illuminate\Database\Eloquent\Model;
  * Bumps AuthCache's version when a role or permission is saved or deleted, or when the role_permissions pivot
  * changes through the relation (attach, detach, sync, toggle, updateExistingPivot), so cached role permission
  * sets and menus follow changes made outside the package's controllers. Raw DB writes still need
- * AuthCache::invalidate().
+ * AuthCache::invalidate(). `saved` fires even when nothing changed: don't save roles/permissions on every request.
  */
 trait InvalidatesAuthCache
 {
     public static function bootInvalidatesAuthCache(): void
     {
-        static::saved(fn () => AuthCache::invalidate());
-        static::deleted(fn () => AuthCache::invalidate());
+        static::saved(fn () => AuthCache::invalidateNowAndAfterCommit());
+        static::deleted(fn () => AuthCache::invalidateNowAndAfterCommit());
     }
 
     /**

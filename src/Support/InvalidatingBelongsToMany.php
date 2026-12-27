@@ -17,13 +17,13 @@ class InvalidatingBelongsToMany extends BelongsToMany
     public function attach($ids, array $attributes = [], $touch = true)
     {
         parent::attach($ids, $attributes, $touch);
-        AuthCache::invalidate();
+        AuthCache::invalidateNowAndAfterCommit();
     }
 
     public function detach($ids = null, $touch = true)
     {
         $result = parent::detach($ids, $touch);
-        AuthCache::invalidate();
+        AuthCache::invalidateNowAndAfterCommit();
 
         return $result;
     }
@@ -31,7 +31,7 @@ class InvalidatingBelongsToMany extends BelongsToMany
     public function updateExistingPivot($id, array $attributes, $touch = true)
     {
         $result = parent::updateExistingPivot($id, $attributes, $touch);
-        AuthCache::invalidate();
+        AuthCache::invalidateNowAndAfterCommit();
 
         return $result;
     }

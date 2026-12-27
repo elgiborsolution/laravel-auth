@@ -79,6 +79,26 @@ class MenuHardeningTest extends TestCase
         $this->assertSame(['admin', 'admin.audit'], $this->menu($admin));
     }
 
+    public function test_tenant_reparent_keeps_the_config_parents_hidden_flag_and_context(): void
+    {
+        $this->sync([
+            ['key' => 'ops', 'label' => 'Ops', 'url' => '/ops'],
+            ['key' => 'ops.x', 'label' => 'X', 'parent' => 'ops', 'url' => '/ops/x'],
+            ['key' => 'central', 'label' => 'Central', 'url' => '/central', 'context' => 'global'],
+            ['key' => 'central.y', 'label' => 'Y', 'parent' => 'central', 'url' => '/central/y'],
+            ['key' => 'open', 'label' => 'Open', 'url' => '/open'],
+        ]);
+        $this->actingAs($this->user(['System.Menus.Manage']), 'api')
+            ->patchJson('api/menus/'.MenuItem::whereNull('tenant_id')->where('key', 'ops')->value('id'), ['hidden' => true])->assertOk();
+        $editor = $this->user(['System.Menus.Edit']);
+        foreach (['ops.x', 'central.y'] as $key) {
+            $this->actingAs($editor, 'api')->postJson('api/menus', ['scope' => 'tenant', 'key' => $key, 'parent_key' => null])->assertStatus(201);
+        }
+
+        $this->assertSame(['open'], $this->menu($this->user()), 'hidden / global-only config parents still apply after the move');
+        $this->assertSame(['central', 'central>central.y', 'open'], $this->menu($this->user([], null)), 'central context keeps the global item');
+    }
+
     public function test_sync_removes_orphaned_overrides_and_resolver_ignores_them(): void
     {
         $this->sync([

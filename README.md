@@ -512,7 +512,8 @@ new key equals a tenant custom link's key (the config item wins; rename the link
 `GET /api/me/menu` returns nested nodes `{key, label, icon, route, url, badge, children}` for the current context
 (the tenant comes from the user's tenant attribute or `X-Tenant`, as elsewhere). A config item is shown when the
 user's active role holds one of its active permissions **and** one of each config ancestor's permissions, taken from
-the config tree, so a tenant moving an item elsewhere never shows it to more users. Children of a hidden item are
+the config tree, and no config ancestor is hidden or limited to another context; so a tenant moving an item
+elsewhere never shows it to more users. Children of a hidden item are
 dropped, groups with no target and no visible children are dropped, and nothing deeper than `menu_max_depth` is
 returned. The response carries an `ETag`; send it back in `If-None-Match` to get `304 Not Modified`.
 
@@ -522,7 +523,9 @@ auth cache version, so the next request rebuilds the tree:
 - any menu write (it clears the cached menus of every tenant, not only the writer's);
 - an `authentication:sync-menu` run that changed something;
 - saving or deleting a `Role` or `Permission` model, and `attach` / `detach` / `sync` / `toggle` /
-  `updateExistingPivot` on `$role->permissions()` or `$permission->roles()`.
+  `updateExistingPivot` on `$role->permissions()` or `$permission->roles()` (again after the surrounding
+  transaction commits). A save clears the cache even when nothing changed, so don't save roles or permissions on
+  every request.
 
 Changes written around Eloquent (`DB::table(...)`, mass `Permission::where(...)->update(...)`, SQL) do not; call
 `ElgiborSolution\Authentication\Support\AuthCache::invalidate()` after them. A rebuild takes at most two queries;
