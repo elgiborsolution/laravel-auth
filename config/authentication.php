@@ -68,6 +68,7 @@ return [
     'permissions' => [
         'users_reset_password' => 'System.Users.ResetPassword',
         'users_view' => 'System.Users.View',
+        'users_resend_activation' => 'System.Users.ResendActivation',
         'roles_create' => 'System.Roles.Create',
         'roles_edit' => 'System.Roles.Edit',
         'roles_delete' => 'System.Roles.Delete',
@@ -177,6 +178,43 @@ return [
         'uri' => 'login/two-factor',
     ],
 
+
+    /*
+    |--------------------------------------------------------------------------
+    | User Provisioning + Activation (3.2)
+    |--------------------------------------------------------------------------
+    |
+    | UserProvisioner::provision() creates a user for a domain record (e.g. an
+    | approved registration) without a usable password and sends a one-time
+    | numeric code; POST {prefix}/activate {identifier, code, password,
+    | password_confirmation} sets the password. Codes are stored as a keyed
+    | hash (APP_KEY), single use, expire, and a wrong code counts an attempt.
+    |
+    |   code_length       digits (6-12)
+    |   ttl               minutes a code stays valid
+    |   max_attempts      wrong codes per activation in total; then the code is
+    |                     discarded and the activation stays locked until an
+    |                     admin resends (public resends keep the counter)
+    |   channels          default notification channels when provision() gets
+    |                     none, e.g. ['mail'], ['whatsapp', 'esolution-email']
+    |                     (laravel-whatsapp-meta / laravel-email channels)
+    |   notification      notification class (extend ActivationCodeNotification
+    |                     to change the texts)
+    |   whatsapp_template Meta template for the `whatsapp` channel, e.g.
+    |                     ['name' => 'account_activation', 'language' => 'id',
+    |                     'copy_code_button' => true]; null = plain text (only
+    |                     delivered inside a 24-hour conversation window)
+    |
+    */
+
+    'activation' => [
+        'code_length' => 6,
+        'ttl' => 1440,
+        'max_attempts' => 5,
+        'channels' => ['mail'],
+        'notification' => ElgiborSolution\Authentication\Notifications\ActivationCodeNotification::class,
+        'whatsapp_template' => null,
+    ],
 
     /*
     |--------------------------------------------------------------------------

@@ -58,6 +58,8 @@
         }
     ],
     "suggest": {
-        "elgibor-solution/laravel-2fa": "Default second factor for two-factor login"
+        "elgibor-solution/laravel-2fa": "Default second factor for two-factor login",
+        "elgibor-solution/laravel-whatsapp-meta": "Channel `whatsapp` for activation codes",
+        "elgibor-solution/laravel-email": "Channel `esolution-email` for activation codes"
     }
 }

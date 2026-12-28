@@ -2,6 +2,36 @@
 
 All notable changes to this package are documented here ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org/)).
 
+## [Unreleased] - 3.2.0
+
+### Added
+- User provisioning (new migration `2026_12_28_000000_create_user_provisioning_tables`: `user_provisions`,
+  `user_activations`):
+  - `UserProvisioner` (facade + service): `provision($attributes, roles:, tenant:, subject:, channels:, match:)`
+    creates an inactive user for a domain record inside the caller's transaction, assigns the role, links the
+    subject (`unique(subject_type, subject_id)`, idempotent) and sends an activation code after commit;
+    `provisionFor($subject, $spec)` takes a module spec `provision_user` block; `isPending()`, `userFor()`.
+    Existing users (case-insensitive lookup, or a unique violation): `UserProvisioningException` (409
+    `USER_ALREADY_EXISTS`); `match` links a pending user with the requested role, others need `forceLink`
+    (409 `USER_LINK_REFUSED`). Privileged attribute keys are refused.
+  - Activation codes: numeric, keyed hash at rest, single use, expiring, total attempt limit per activation (locked
+    until an admin resends; public resends keep the counter); delivered by
+    `ActivationCodeNotification` on configurable channels (`mail`, `database` without the code, `whatsapp`,
+    `esolution-email`; those packages stay optional).
+  - Routes `POST {prefix}/activate`, `POST {prefix}/activate/resend` (rate-limited, uniform responses) and
+    `POST {prefix}/user/{uuid}/activation/resend` (`System.Users.ResendActivation`, current tenant only).
+  - Events `UserProvisioned`, `UserActivated` (after commit); `Testing\UserProvisionerFake`.
+  - Config `activation.*`; permission key `users_resend_activation` (added automatically to older published configs).
+
+### Changed
+- `POST {prefix}/user/{uuid}/reset-password` applies a tenant rule: an admin without a tenant (central) may reset any
+  user; an admin with a tenant only users of that tenant or of a tenant `TenantResolver::allows()` permits; others
+  get the existing 404. Checked when the users table has the tenant column or the user's tenant attribute has a
+  value (pivot-only tenancy needs an app policy). It applies `Password::defaults()`, and as side effects revokes the
+  user's Passport tokens and deletes a pending activation (no `UserActivated` event).
+- `POST {prefix}/login` refuses users with a pending activation (same 401 as a wrong password). Apps that never
+  provision users are unaffected.
+
 ## [3.1.0] - 2026-12-27
 
 ### Added

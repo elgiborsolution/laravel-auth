@@ -1,5 +1,34 @@
 # Upgrade guide
 
+## From 3.1 to 3.2
+
+No breaking changes. 3.2 adds user provisioning with activation codes (opt-in: nothing changes until you call
+`UserProvisioner`):
+
+```bash
+php artisan migrate                              # user_provisions + user_activations
+php artisan authentication:sync-permissions      # System.Users.ResendActivation
+```
+
+A `config/authentication.php` published before 3.2 keeps working: `activation.*` uses the package defaults and
+`permissions.users_resend_activation` is added with its default name. Activation codes need `APP_KEY`. To deliver
+codes by WhatsApp or laravel-email, install those packages and give your User model the `Notifiable` trait and the
+routes they need (e.g. `routeNotificationForWhatsApp()`).
+
+`POST /api/user/{uuid}/reset-password` changes:
+
+- Tenant rule: an admin whose own tenant is null (central admin) may still reset any user. An admin with a tenant
+  may reset only users of that tenant, or of a tenant `TenantResolver::allows($admin, $tenant)` permits (define the
+  `elgibor.tenant-access` gate for multi-tenant admins). Everything else returns `404` (the existing "User not
+  found" body). The rule applies when the users table has the `elgibor.tenancy.user_attribute` column or the
+  target's tenant attribute (column, accessor or dotted path) has a value. If users belong to tenants only through
+  a pivot table, add your own policy in front of this route.
+- Password rules: `Password::defaults()` (default min 8, as before).
+- Side effects: the target's Passport tokens are revoked, and a pending activation is deleted (no `UserActivated`
+  event).
+
+Rotating `APP_KEY` invalidates pending activation codes (admins resend).
+
 ## From 3.0 to 3.1
 
 No breaking changes. 3.1 adds menu management:

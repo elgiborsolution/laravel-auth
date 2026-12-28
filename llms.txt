@@ -6,6 +6,7 @@
 - Responses are the 2.x bodies by default; `ELGIBOR_RESPONSE_ENVELOPE=true` switches to `{status, message, data, errors}` (login token in `data.token`).
 - Run `authentication:sync-permissions` (optionally `--dry-run`) after installing any package.
 - `GET /api/me/menu` returns the user's navigation tree (filtered by role permissions, ETag/304); items come from config `menu` keys via `authentication:sync-menu`, tenants override labels/order/visibility but never permissions.
+- `UserProvisioner::provision($attributes, roles:, tenant:, subject:, channels:)` / `provisionFor($subject, $specBlock)` creates an inactive user for a domain record (idempotent per subject) and sends a one-time activation code (mail / whatsapp / esolution-email); `POST /api/activate` sets the password, `POST /api/activate/resend` sends a new code.
 - Tags use the `v` prefix.
 
 ## Docs

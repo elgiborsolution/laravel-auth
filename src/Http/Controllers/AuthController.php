@@ -5,6 +5,12 @@ namespace ElgiborSolution\Authentication\Http\Controllers;
 use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Events\UserAuthenticated;
 use ElgiborSolution\Authentication\Http\Resources\UserResource;
+use ElgiborSolution\Authentication\Models\UserActivation;
+use Illuminate\Database\QueryException;
+use ElgiborSolution\Support\Tenancy\TenantResolver;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rules\Password;
 use ElgiborSolution\Authentication\Traits\ApiResponse;
 use ElgiborSolution\Support\Http\ApiResponse as Envelope;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -98,6 +104,13 @@ class AuthController extends Controller
         }
 
         $user = Auth::user();
+
+        // Provisioned users stay inactive until activated: refused like a wrong password.
+        if ($this->activationPending($user)) {
+            Auth::logout();
+
+            return $this->errorResponse(['auth' => ['Invalid credentials']], 401, 'Unauthorized');
+        }
 
         // 2FA users: UserAuthenticated fires at step 2, once the code is verified.
         $twoFactor = $this->twoFactorProvider();
@@ -199,6 +212,40 @@ class AuthController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Tenant rule for admin actions on another user: a central admin (own tenant null) reaches every user; a tenant
+     * admin reaches users of their own tenant or of a tenant TenantResolver::allows() for them. Tenancy is checked
+     * when the users table has the tenant column or the user's tenant attribute (column, accessor or dotted path)
+     * has a value; without either, the connection isolates tenants (database per tenant) or there are none.
+     * Users linked to tenants only through a pivot table need the app's own policy.
+     */
+    protected function mayManageUser($admin, $target): bool
+    {
+        $tenants = app(TenantResolver::class);
+        $column = (string) config('elgibor.tenancy.user_attribute', 'tenant_id');
+        $targetTenant = $tenants->forUser($target);
+        $scoped = $targetTenant !== null
+            || ($column !== '' && (str_contains($column, '.') || Schema::hasColumn($target->getTable(), $column)));
+        if (! $scoped) {
+            return true;
+        }
+
+        $adminTenant = $tenants->forUser($admin);
+
+        return $adminTenant === null
+            || $targetTenant === $adminTenant
+            || ($targetTenant !== null && $tenants->allows($admin, $targetTenant));
+    }
+
+    protected function activationPending($user): bool
+    {
+        try {
+            return UserActivation::query()->where('user_id', $user->getAuthIdentifier())->exists();
+        } catch (QueryException) {
+            return false; // table not migrated yet (3.2 deployed before `migrate`): nothing can be pending
+        }
     }
 
     public static function challengeKey(string $challenge): string
@@ -474,6 +521,11 @@ class AuthController extends Controller
     /**
      * Reset another user's password using their UUID.
      *
+     * Ability `System.Users.ResetPassword`. A central admin (no own tenant) may reset any user; a tenant admin only
+     * users of their own tenant or of a tenant TenantResolver::allows(); others: 404. Password rules:
+     * `Password::defaults()`. Side effects: revokes the user's Passport tokens and deletes a pending activation
+     * (no UserActivated event: the user did not activate).
+     *
      * @param  Request  $request
      * @param  string  $uuid
      * @return JsonResponse
@@ -481,7 +533,7 @@ class AuthController extends Controller
     public function resetOtherUserPassword(Request $request, string $uuid): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'password' => 'required|string|min:8|confirmed',
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
         ]);
 
         if ($validator->fails()) {
@@ -491,13 +543,22 @@ class AuthController extends Controller
         $userModel = config('auth.providers.users.model', \App\Models\User::class);
         $user = $userModel::where('uuid', $uuid)->first();
 
-        if (! $user) {
+        if (! $user || ! $this->mayManageUser($request->user(), $user)) {
             return $this->errorResponse(['user' => ['User not found']], 404, 'User Not Found');
         }
 
-        $user->password = Hash::make($request->input('password'));
-        $user->password_changed_at = now();
-        $user->save();
+        DB::transaction(function () use ($user, $request) {
+            $user->password = Hash::make($request->input('password'));
+            $user->password_changed_at = now();
+            $user->save();
+            if (method_exists($user, 'tokens')) {
+                $user->tokens()->update(['revoked' => true]); // sessions of whoever held the old password end
+            }
+            // An admin-set password replaces a pending activation code (if the table is migrated).
+            if (Schema::hasTable('user_activations')) {
+                UserActivation::query()->where('user_id', $user->getKey())->delete();
+            }
+        });
 
         return $this->successResponse('Password reset successfully');
     }
