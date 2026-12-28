@@ -24,9 +24,11 @@ All notable changes to this package are documented here ([Keep a Changelog](http
   - Config `activation.*`; permission key `users_resend_activation` (added automatically to older published configs).
 
 ### Changed
-- `POST {prefix}/user/{uuid}/reset-password` only accepts users of the admin's current tenant when the users table
-  has the tenant column (others: the existing 404), applies `Password::defaults()`, revokes the user's tokens and
-  replaces a pending activation.
+- `POST {prefix}/user/{uuid}/reset-password` applies a tenant rule: an admin without a tenant (central) may reset any
+  user; an admin with a tenant only users of that tenant or of a tenant `TenantResolver::allows()` permits; others
+  get the existing 404. Checked when the users table has the tenant column or the user's tenant attribute has a
+  value (pivot-only tenancy needs an app policy). It applies `Password::defaults()`, and as side effects revokes the
+  user's Passport tokens and deletes a pending activation (no `UserActivated` event).
 - `POST {prefix}/login` refuses users with a pending activation (same 401 as a wrong password). Apps that never
   provision users are unaffected.
 

@@ -4106,7 +4106,7 @@
         },
         "/api/user/{uuid}/reset-password": {
             "post": {
-                "description": "Ability `System.Users.ResetPassword`. Only users of the admin's current tenant (when the users table has the\n`elgibor.tenancy.user_attribute` column); others: 404. Password rules: `Password::defaults()`. Revokes the\nuser's Passport tokens and replaces a pending activation code.\n\nRequires permission: `System.Users.ResetPassword`.",
+                "description": "Ability `System.Users.ResetPassword`. A central admin (no own tenant) may reset any user; a tenant admin only\nusers of their own tenant or of a tenant TenantResolver::allows(); others: 404. Password rules:\n`Password::defaults()`. Side effects: revokes the user's Passport tokens and deletes a pending activation\n(no UserActivated event: the user did not activate).\n\nRequires permission: `System.Users.ResetPassword`.",
                 "operationId": "auth.resetOtherUserPassword",
                 "parameters": [
                     {

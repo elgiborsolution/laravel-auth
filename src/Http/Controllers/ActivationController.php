@@ -77,12 +77,20 @@ class ActivationController extends Controller
             return $this->resent();
         }
 
-        // Inline (the response is the same either way); a deferred callback never runs under a legacy HTTP kernel.
-        $user = $this->findUser($request);
-        $row = $user ? UserActivation::query()->where('user_id', $user->getKey())->first() : null;
-        if ($user && $row && ($tenant === null || $row->tenant_id === $tenant)) {
-            $this->codes->resend($user);
-        }
+        // After the response is sent (terminating callbacks run on every HTTP kernel, legacy included; nothing is
+        // queued), so neither the body nor the timing tells pending accounts from others.
+        $done = false;
+        app()->terminating(function () use ($request, $tenant, &$done) {
+            if ($done) {
+                return; // the app keeps terminating callbacks; a long-lived app may terminate again
+            }
+            $done = true;
+            $user = $this->findUser($request);
+            $row = $user ? UserActivation::query()->where('user_id', $user->getKey())->first() : null;
+            if ($user && $row && ($tenant === null || $row->tenant_id === $tenant)) {
+                $this->codes->resend($user);
+            }
+        });
 
         return $this->resent();
     }

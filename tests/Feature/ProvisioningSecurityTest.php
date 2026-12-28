@@ -147,6 +147,59 @@ class ProvisioningSecurityTest extends TestCase
         $this->assertFalse(UserProvisioner::isPending($pending));
     }
 
+    public function test_central_admin_resets_any_tenant_admin_only_own_or_allowed_tenants(): void
+    {
+        $this->tenantColumn();
+        $target = TestUser::create(['name' => 'b', 'email' => 'b@x.com', 'password' => Hash::make('x'), 'uuid' => (string) Str::uuid(), 'tenant_id' => 'tenant-b']);
+        $reset = fn (TestUser $admin, string $password) => $this->actingAs($admin, 'api')
+            ->postJson("api/user/{$target->uuid}/reset-password", ['password' => $password, 'password_confirmation' => $password]);
+
+        $reset($this->admin(['System.Users.ResetPassword'], 'tenant-a'), 'tenant-a-1234')->assertNotFound();
+        $this->assertTrue(Hash::check('x', $target->fresh()->password));
+
+        $reset($this->admin(['System.Users.ResetPassword'], null), 'central-1234')->assertOk();
+        $this->assertTrue(Hash::check('central-1234', $target->fresh()->password));
+
+        $multi = $this->admin(['System.Users.ResetPassword'], 'tenant-a');
+        \Illuminate\Support\Facades\Gate::define('elgibor.tenant-access', fn ($user, string $tenant) => $user->is($multi) && in_array($tenant, ['tenant-a', 'tenant-b'], true));
+        $reset($multi, 'allowed-1234')->assertOk();
+        $this->assertTrue(Hash::check('allowed-1234', $target->fresh()->password));
+
+        // A tenant admin cannot reach a central (tenant-less) user.
+        $central = $this->admin([], null);
+        $this->actingAs($this->admin(['System.Users.ResetPassword'], 'tenant-a'), 'api')
+            ->postJson("api/user/{$central->uuid}/reset-password", ['password' => 'p-12345678', 'password_confirmation' => 'p-12345678'])->assertNotFound();
+    }
+
+    public function test_reset_password_scopes_a_tenant_from_an_accessor(): void
+    {
+        config(['auth.providers.users.model' => AccessorTenantUser::class]);
+        $role = Role::create(['role_name' => 'acc-admin']);
+        $role->permissions()->attach(Permission::firstOrCreate(['name' => 'System.Users.ResetPassword'], ['status' => 1])->id);
+        $admin = AccessorTenantUser::create(['name' => 'a', 'email' => 'a@x.com', 'password' => Hash::make('x'), 'uuid' => (string) Str::uuid(), 'roles_id' => $role->id, 'phone_number' => 'tenant-a']);
+        $target = AccessorTenantUser::create(['name' => 'b', 'email' => 'b@x.com', 'password' => Hash::make('x'), 'uuid' => (string) Str::uuid(), 'phone_number' => 'tenant-b']);
+
+        $this->actingAs($admin, 'api')->postJson("api/user/{$target->uuid}/reset-password", ['password' => 'owned-1234', 'password_confirmation' => 'owned-1234'])->assertNotFound();
+        $this->assertTrue(Hash::check('x', $target->fresh()->password));
+    }
+
+    public function test_public_resend_sends_after_the_response_on_terminate(): void
+    {
+        $user = UserProvisioner::provision(['name' => 'V', 'email' => 'v@example.com'], channels: ['mail']);
+        $controller = $this->app->make(\ElgiborSolution\Authentication\Http\Controllers\ActivationController::class);
+
+        $response = $controller->resend(\Illuminate\Http\Request::create('/api/activate/resend', 'POST', ['email' => 'v@example.com']));
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(1, $this->sent($user)); // nothing yet: only the provisioning code
+
+        $this->app->terminate();
+        $this->assertSame(2, $this->sent($user));
+
+        // Through the HTTP kernel (terminate runs after the response).
+        $this->postJson('api/activate/resend', ['email' => 'v@example.com'])->assertOk();
+        $this->assertSame(3, $this->sent($user));
+    }
+
     // S2 -----------------------------------------------------------------------------------------------------------
 
     public function test_privileged_attributes_are_rejected(): void
@@ -221,6 +274,15 @@ class ProvisioningSecurityTest extends TestCase
             }
         }
         $this->assertSame(1, TestUser::count());
+    }
+}
+
+/** Tenant from an accessor, no tenant column. */
+class AccessorTenantUser extends TestUser
+{
+    public function getTenantIdAttribute(): ?string
+    {
+        return $this->attributes['phone_number'] ?? null;
     }
 }
 

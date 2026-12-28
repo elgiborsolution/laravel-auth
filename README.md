@@ -400,7 +400,8 @@ UserProvisioner::provisionFor($salesman, [
   user keeps its role, password and activation state (no code is sent).
 - **Attributes**: user columns only. `id`, `roles_id`, `uuid`, the tenant column, `is_admin`, `email_verified_at`,
   `two_factor_*`, `password*` and `remember_token` (any case) throw `InvalidArgumentException`; role and tenant come
-  from their parameters.
+  from their parameters. This covers the package's own privileged columns; privileged columns your app adds
+  (`is_active`, `is_super_admin`, ...) are yours to keep out of the mapping.
 - **Tenant**: stored on the link and the activation; also written to the users column named by
   `elgibor.tenancy.user_attribute` when that column exists.
 - `UserProvisioner::isPending($user)`, `UserProvisioner::userFor($subject)`.
@@ -418,7 +419,7 @@ UserProvisioner::provisionFor($salesman, [
   or number of IPs: with the defaults 5 guesses against 10^6 codes (5 in a million) until an admin acts, not per day.
   The rate limits below only slow the attempts further.
 - Trade-off: anyone who knows an identifier can lock a pending activation with wrong codes (or use up resends). This
-  only delays the person; an admin resend recovers it. Watch for repeated locks.
+  only delays the person; an admin resend or an admin password reset recovers it. Watch for repeated locks.
 - Rotating `APP_KEY` invalidates every pending code (the stored hashes no longer match): admins resend.
 - Delivered by `Notifications\ActivationCodeNotification` (class configurable) on the channels chosen at
   provisioning: `mail`, `whatsapp` (laravel-whatsapp-meta; set `activation.whatsapp_template` for an approved
@@ -442,7 +443,8 @@ then signs in normally. When the request acts in a tenant (`TenantResolver::curr
 tenant are accepted.
 
 `POST /api/activate/resend` (same identifier fields) always answers `200` with the same message; a new code is sent
-only to a pending, unlocked account (inline; the response body is identical either way). Admins resend with `POST /api/user/{uuid}/activation/resend`
+only to a pending, unlocked account, after the response is sent (an `app()->terminating()` callback: works on every
+HTTP kernel, nothing is queued), so neither body nor timing reveals pending accounts. Admins resend with `POST /api/user/{uuid}/activation/resend`
 (`System.Users.ResendActivation`, users of the admin's current tenant only, others `404`), which also resets the
 attempt counter and clears a lock.
 
@@ -498,7 +500,7 @@ require it (see [Permissions](#permissions)); without it they return `403`.
 | **PUT** | `/roles/status/{id}` | Change role status | `System.Roles.Edit` |
 | **GET** | `/permissions` | List all available permissions | — |
 | **PATCH** | `/permissions/{id}/toggle-status` | Toggle permission status (Active 1 / Inactive 9) | `System.Permissions.Edit` |
-| **POST** | `/user/{uuid}/reset-password` | Set another user's password (current tenant only, else `404`; revokes tokens, replaces a pending activation) | `System.Users.ResetPassword` |
+| **POST** | `/user/{uuid}/reset-password` | Set another user's password (tenant rule below, else `404`; revokes tokens, deletes a pending activation) | `System.Users.ResetPassword` |
 | **GET** | `/user/password-status/{uuid}` | Read another user's password status | `System.Users.View` |
 | **POST** | `/user/{uuid}/activation/resend` | Send a new activation code to a pending user of the current tenant | `System.Users.ResendActivation` |
 | **GET** | `/me/menu` | The signed-in user's menu tree (ETag, `304`) | — |
@@ -506,6 +508,14 @@ require it (see [Permissions](#permissions)); without it they return `403`.
 | **POST** | `/menus` | Add a custom link or save a tenant override | `System.Menus.Manage` (base) / `System.Menus.Edit` (tenant) |
 | **PATCH** | `/menus/{id}` | Update a menu row | as above |
 | **DELETE** | `/menus/{id}` | Delete a custom link or override | as above |
+
+`POST /user/{uuid}/reset-password` tenant rule: an admin without a tenant of their own (central) may reset any user;
+an admin with a tenant only users of that tenant, or of a tenant `TenantResolver::allows($admin, $tenant)` permits
+(gate `elgibor.tenant-access`); everything else is `404`. Tenancy is checked when the users table has the
+`elgibor.tenancy.user_attribute` column or the user's tenant attribute (column, accessor or dotted path) has a
+value. Apps that link users to tenants only through a pivot table must add their own policy. Side effects: the
+target's Passport tokens are revoked and a pending activation is deleted (no `UserActivated` event: the user did
+not activate).
 
 `POST /reset-password` (change your own password) now requires `current_password`
 in addition to `password` and `password_confirmation`.

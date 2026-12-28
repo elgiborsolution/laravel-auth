@@ -214,6 +214,31 @@ class AuthController extends Controller
         return null;
     }
 
+    /**
+     * Tenant rule for admin actions on another user: a central admin (own tenant null) reaches every user; a tenant
+     * admin reaches users of their own tenant or of a tenant TenantResolver::allows() for them. Tenancy is checked
+     * when the users table has the tenant column or the user's tenant attribute (column, accessor or dotted path)
+     * has a value; without either, the connection isolates tenants (database per tenant) or there are none.
+     * Users linked to tenants only through a pivot table need the app's own policy.
+     */
+    protected function mayManageUser($admin, $target): bool
+    {
+        $tenants = app(TenantResolver::class);
+        $column = (string) config('elgibor.tenancy.user_attribute', 'tenant_id');
+        $targetTenant = $tenants->forUser($target);
+        $scoped = $targetTenant !== null
+            || ($column !== '' && (str_contains($column, '.') || Schema::hasColumn($target->getTable(), $column)));
+        if (! $scoped) {
+            return true;
+        }
+
+        $adminTenant = $tenants->forUser($admin);
+
+        return $adminTenant === null
+            || $targetTenant === $adminTenant
+            || ($targetTenant !== null && $tenants->allows($admin, $targetTenant));
+    }
+
     protected function activationPending($user): bool
     {
         try {
@@ -496,9 +521,10 @@ class AuthController extends Controller
     /**
      * Reset another user's password using their UUID.
      *
-     * Ability `System.Users.ResetPassword`. Only users of the admin's current tenant (when the users table has the
-     * `elgibor.tenancy.user_attribute` column); others: 404. Password rules: `Password::defaults()`. Revokes the
-     * user's Passport tokens and replaces a pending activation code.
+     * Ability `System.Users.ResetPassword`. A central admin (no own tenant) may reset any user; a tenant admin only
+     * users of their own tenant or of a tenant TenantResolver::allows(); others: 404. Password rules:
+     * `Password::defaults()`. Side effects: revokes the user's Passport tokens and deletes a pending activation
+     * (no UserActivated event: the user did not activate).
      *
      * @param  Request  $request
      * @param  string  $uuid
@@ -517,12 +543,7 @@ class AuthController extends Controller
         $userModel = config('auth.providers.users.model', \App\Models\User::class);
         $user = $userModel::where('uuid', $uuid)->first();
 
-        // Only users of the admin's current tenant (TenantResolver); others look like unknown users. Without a
-        // tenant column on users (database-per-tenant or single tenant) the connection already isolates tenants.
-        $tenants = app(TenantResolver::class);
-        $column = (string) config('elgibor.tenancy.user_attribute', 'tenant_id');
-        $scoped = $user && $column !== '' && (str_contains($column, '.') || Schema::hasColumn($user->getTable(), $column));
-        if (! $user || ($scoped && $tenants->forUser($user) !== $tenants->current($request))) {
+        if (! $user || ! $this->mayManageUser($request->user(), $user)) {
             return $this->errorResponse(['user' => ['User not found']], 404, 'User Not Found');
         }
 

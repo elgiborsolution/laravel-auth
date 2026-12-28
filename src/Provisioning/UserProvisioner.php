@@ -34,7 +34,9 @@ class UserProvisioner
      * Use $match only for identifiers you have verified (e.g. a confirmed phone number).
      *
      * $attributes cannot set id, roles_id, uuid, the tenant column, is_admin, email_verified_at, two_factor_*,
-     * password* or remember_token (InvalidArgumentException): roles and tenant come from their parameters.
+     * password* or remember_token (InvalidArgumentException): roles and tenant come from their parameters. This
+     * denylist covers the package's own privileged columns; columns your app adds (is_active, is_super_admin, ...)
+     * are your responsibility: never map them from user-submitted data.
      *
      * @param  array<string, mixed>  $attributes
      * @param  list<string>  $roles
