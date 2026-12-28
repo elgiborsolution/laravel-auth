@@ -5,6 +5,8 @@ namespace ElgiborSolution\Authentication\Http\Controllers;
 use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Events\UserAuthenticated;
 use ElgiborSolution\Authentication\Http\Resources\UserResource;
+use ElgiborSolution\Authentication\Models\UserActivation;
+use Illuminate\Database\QueryException;
 use ElgiborSolution\Authentication\Traits\ApiResponse;
 use ElgiborSolution\Support\Http\ApiResponse as Envelope;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -98,6 +100,13 @@ class AuthController extends Controller
         }
 
         $user = Auth::user();
+
+        // Provisioned users stay inactive until activated: refused like a wrong password.
+        if ($this->activationPending($user)) {
+            Auth::logout();
+
+            return $this->errorResponse(['auth' => ['Invalid credentials']], 401, 'Unauthorized');
+        }
 
         // 2FA users: UserAuthenticated fires at step 2, once the code is verified.
         $twoFactor = $this->twoFactorProvider();
@@ -199,6 +208,15 @@ class AuthController extends Controller
         }
 
         return null;
+    }
+
+    protected function activationPending($user): bool
+    {
+        try {
+            return UserActivation::query()->where('user_id', $user->getAuthIdentifier())->exists();
+        } catch (QueryException) {
+            return false; // table not migrated yet (3.2 deployed before `migrate`): nothing can be pending
+        }
     }
 
     public static function challengeKey(string $challenge): string

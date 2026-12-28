@@ -10,6 +10,7 @@ use ElgiborSolution\Authentication\Contracts\MenuResolver;
 use ElgiborSolution\Authentication\Menu\DefaultMenuResolver;
 use ElgiborSolution\Authentication\Contracts\TwoFactorProvider;
 use ElgiborSolution\Authentication\Models\Permission;
+use ElgiborSolution\Authentication\Provisioning\UserProvisioner;
 use ElgiborSolution\Authentication\TwoFactor\Laravel2FAProvider;
 use ElgiborSolution\Support\Config\LegacyConfig;
 use ElgiborSolution\Support\Http\PackageRoutes;
@@ -39,14 +40,18 @@ class AuthenticationServiceProvider extends ServiceProvider
             $permissions = (array) config('authentication.permissions', []);
             $menu = ['menus_view' => 'System.Menus.View', 'menus_edit' => 'System.Menus.Edit', 'menus_manage' => 'System.Menus.Manage'];
             if (array_intersect_key($menu, $permissions) === []) {
-                config(['authentication.permissions' => $permissions + $menu]);
+                $permissions += $menu;
             }
+            // 3.2: a config published before has no resend-activation ability.
+            $permissions += ['users_resend_activation' => 'System.Users.ResendActivation'];
+            config(['authentication.permissions' => $permissions]);
         }
 
         // Old config only warns while authentication:install runs (so the app can be fixed); throws elsewhere.
         LegacyConfig::installCommand('authentication', 'authentication:install');
 
         $this->app->bindIf(MenuResolver::class, DefaultMenuResolver::class);
+        $this->app->singletonIf(UserProvisioner::class);
 
         // Default second factor when laravel-2fa is installed; apps may bind their own.
         if (class_exists(TwoFAService::class)) {
@@ -74,6 +79,20 @@ class AuthenticationServiceProvider extends ServiceProvider
         // Code guesses per challenge and IP, independent of the login limit.
         RateLimiter::for('authentication-two-factor', fn ($request) => Limit::perMinute(10)
             ->by(hash('sha256', (string) $request->input('challenge')).'|'.$request->ip()));
+
+        // Activation codes: per identifier (any IP) and per IP. Apps may redefine these limiters.
+        $identifier = fn ($request) => hash('sha256', (string) json_encode($request->only(array_merge(
+            (array) config('authentication.login_fields', ['email']),
+            (array) config('authentication.login_extra_fields', []),
+        ))));
+        RateLimiter::for('authentication-activation', fn ($request) => [
+            Limit::perMinute(10)->by('activate:'.$identifier($request)),
+            Limit::perMinute(30)->by('activate-ip:'.$request->ip()),
+        ]);
+        RateLimiter::for('authentication-activation-resend', fn ($request) => [
+            Limit::perMinutes(10, 3)->by('resend:'.$identifier($request)),
+            Limit::perMinute(10)->by('resend-ip:'.$request->ip()),
+        ]);
 
         $this->registerRoutes();
         $this->registerPublishing();

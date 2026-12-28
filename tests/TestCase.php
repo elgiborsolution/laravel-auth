@@ -5,6 +5,7 @@ namespace ElgiborSolution\Authentication\Tests;
 use ElgiborSolution\Authentication\Providers\AuthenticationServiceProvider;
 use ElgiborSolution\Support\SupportServiceProvider;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 use ElgiborSolution\Authentication\Traits\HasCustomRole;
 use Orchestra\Testbench\TestCase as BaseTestCase;
 
@@ -19,6 +20,7 @@ class TestCase extends BaseTestCase
     {
         $app['config']->set('database.default', 'testing');
         $app['config']->set('cache.default', 'array');
+        $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
         $app['config']->set('auth.guards.api', ['driver' => 'session', 'provider' => 'users']);
         $app['config']->set('auth.providers.users.model', TestUser::class);
 
@@ -45,7 +47,7 @@ class TestCase extends BaseTestCase
 
 class TestUser extends Authenticatable
 {
-    use HasCustomRole;
+    use HasCustomRole, Notifiable;
 
     protected $table = 'users';
 

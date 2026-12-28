@@ -84,5 +84,5 @@ jobs:
           tools: composer:v2
       - run: composer require --dev --no-update "orchestra/testbench:^10.0"
       - run: composer update --prefer-dist --no-interaction --no-progress
-      - name: Menu tests on a real database
+      - name: Database-group tests (menu, provisioning) on a real database
         run: vendor/bin/phpunit --group database

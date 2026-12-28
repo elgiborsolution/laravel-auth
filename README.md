@@ -19,6 +19,7 @@ Build secure, scalable API authentication processes with built-in role & permiss
   - [4. Manage Roles & Permissions](#4-manage-roles--permissions)
 - [Advanced: Custom Login Validation](#advanced-custom-login-validation)
 - [Two-factor login](#two-factor-login)
+- [User provisioning and activation](#user-provisioning-and-activation)
 - [API Reference](#api-reference)
   - [Public Authentication Routes](#public-authentication-routes)
   - [Authorization Admin Routes](#authorization-admin-routes)
@@ -361,6 +362,91 @@ $this->app->bind(TwoFactorProvider::class, MyTwoFactor::class);
 
 ---
 
+## User provisioning and activation
+
+Create the account for a domain record (e.g. an approved registration) and let the person activate it with a
+one-time code. The user is created without a usable password and cannot sign in until activated.
+
+```php
+use ElgiborSolution\Authentication\Facades\UserProvisioner;
+
+// Usually in an "approved" listener, inside the approval's transaction:
+$user = UserProvisioner::provision(
+    ['name' => $salesman->name, 'username' => $salesman->phone, 'email' => $salesman->email],
+    roles: ['Salesman'],                      // role_name; one role per user (roles_id)
+    tenant: $salesman->tenant_id,             // default TenantResolver::current()
+    subject: $salesman,                       // idempotent: the same subject always returns the same user
+    channels: ['whatsapp', 'esolution-email'], // default authentication.activation.channels
+);
+
+// Or straight from a module spec's on_approved.provision_user block (user column => subject attribute):
+UserProvisioner::provisionFor($salesman, [
+    'username' => 'phone', 'name' => 'name', 'email' => 'email',
+    'roles' => ['Salesman'], 'activation_channels' => ['whatsapp', 'esolution-email'],
+]);
+```
+
+- **Transaction**: joins the caller's transaction. The code notification and `UserProvisioned` go out after commit;
+  a rollback leaves no user, link, code or notification.
+- **Idempotent per subject**: `user_provisions` has `unique(subject_type, subject_id)`. A second call for the same
+  subject returns the linked user and sends nothing. Two concurrent calls: the second fails on the unique index and
+  its transaction rolls back.
+- **Existing users**: when a user with the same identifier (`login_fields` present in the attributes, scoped to the
+  tenant column when the users table has one) already exists, `provision()` throws `UserProvisioningException` (409,
+  `USER_ALREADY_EXISTS`). Pass `match: 'email'` (or set `match` in the spec block) to link that user instead; a
+  linked user keeps its role, password and activation state (no code is sent).
+- **Tenant**: stored on the link and the activation; also written to the users column named by
+  `elgibor.tenancy.user_attribute` when that column exists.
+- `UserProvisioner::isPending($user)`, `UserProvisioner::userFor($subject)`.
+
+### Activation codes
+
+- Numeric (`activation.code_length`, default 6), expiring (`activation.ttl`, default 1440 minutes), single use.
+- Stored only as HMAC-SHA256 keyed with `APP_KEY` and bound to the user id; compared with `hash_equals`. The
+  plaintext exists only in memory and in the message delivered to the user. Rotating `APP_KEY` invalidates pending
+  codes (resend).
+- `activation.max_attempts` (default 5) wrong codes discard the code and lock the activation for
+  `activation.lockout` minutes (default 15); a new code must be requested afterwards.
+- Delivered by `Notifications\ActivationCodeNotification` (class configurable) on the channels chosen at
+  provisioning: `mail`, `whatsapp` (laravel-whatsapp-meta; set `activation.whatsapp_template` for an approved
+  template, required outside a 24-hour conversation), `esolution-email` (laravel-email) or any custom channel. Those
+  packages are optional; the notifiable routes apply (`routeNotificationForWhatsApp()`, the `email` attribute). The
+  `database` payload never contains the code. The notification is sent synchronously (not queued) so the code is not
+  written to a queue payload; a delivery error is reported and the user can request a resend.
+
+```http
+POST /api/activate
+{ "email": "budi@example.com", "code": "123456", "password": "...", "password_confirmation": "..." }
+```
+
+The user is identified like `POST /api/login` (one of `login_fields` plus every `login_extra_fields`, e.g.
+`tenant_id`); an identifier matching more than one user matches none. Password rules: `Password::defaults()` +
+confirmation. Unknown user, wrong, expired, used or locked code: the same `401`. On success the password is set,
+the activation row is deleted, Passport tokens of the user are revoked and `UserActivated` is dispatched; the user
+then signs in normally. When the request acts in a tenant (`TenantResolver::current()`), only activations of that
+tenant are accepted.
+
+`POST /api/activate/resend` (same identifier fields) always answers `200` with the same message; a new code is sent
+only to a pending, unlocked account, after the response is sent (`defer()`), so timing does not reveal pending
+accounts. Admins resend with `POST /api/user/{uuid}/activation/resend`
+(`System.Users.ResendActivation`, users of the admin's current tenant only, others `404`), which also clears a lockout.
+
+Rate limits (redefine the limiters in your app to change them): `authentication-activation` 10/min per identifier
+and 30/min per IP; `authentication-activation-resend` 3 per 10 min per identifier and 10/min per IP; admin resend
+10/min.
+
+| `authentication.activation` key | Default | Meaning |
+| :--- | :--- | :--- |
+| `code_length` | `6` | Digits (6-12) |
+| `ttl` | `1440` | Minutes a code is valid |
+| `max_attempts` | `5` | Wrong codes before the code is discarded and the activation locked |
+| `lockout` | `15` | Lock minutes |
+| `channels` | `['mail']` | Channels when `provision()` gets none |
+| `notification` | `ActivationCodeNotification::class` | Notification class (extend it to change texts) |
+| `whatsapp_template` | `null` | `['name' => ..., 'language' => 'id', 'copy_code_button' => true]`: code as body parameter (and copy-code button) |
+
+---
+
 ## API Reference
 
 Machine-readable spec: [`docs/openapi.json`](docs/openapi.json) (OpenAPI 3.1, generated by `composer openapi`; each operation lists its required permission in `x-permission`). Paths use the default config values (`routes.prefix` = `api`, `two_factor.uri`, `two_step_login.tenant_login_uri`); 2xx responses list the legacy body and the envelope. The spec includes `POST /api/tenant-login`, which is absent at runtime unless `two_step_login.enabled` is true.
@@ -372,6 +458,8 @@ These routes are public (no token).
 | :--- | :--- | :--- | :--- |
 | **POST** | `/api/login` | Authenticate user and issue token (or a two-factor challenge) | `email`, `password`, + `login_extra_fields` |
 | **POST** | `/api/login/two-factor` | Exchange a two-factor challenge + code for a token | `challenge`, `code` |
+| **POST** | `/api/activate` | Activate a provisioned account with its one-time code | identifier, `code`, `password`, `password_confirmation` |
+| **POST** | `/api/activate/resend` | Send a new activation code (same response for every account) | identifier |
 
 ### Protected Authentication Routes
 These routes require the `auth:api` middleware.
@@ -397,6 +485,7 @@ require it (see [Permissions](#permissions)); without it they return `403`.
 | **PATCH** | `/permissions/{id}/toggle-status` | Toggle permission status (Active 1 / Inactive 9) | `System.Permissions.Edit` |
 | **POST** | `/user/{uuid}/reset-password` | Set another user's password | `System.Users.ResetPassword` |
 | **GET** | `/user/password-status/{uuid}` | Read another user's password status | `System.Users.View` |
+| **POST** | `/user/{uuid}/activation/resend` | Send a new activation code to a pending user of the current tenant | `System.Users.ResendActivation` |
 | **GET** | `/me/menu` | The signed-in user's menu tree (ETag, `304`) | — |
 | **GET** | `/menus` | Base menu rows plus the current tenant's rows | `System.Menus.View` |
 | **POST** | `/menus` | Add a custom link or save a tenant override | `System.Menus.Manage` (base) / `System.Menus.Edit` (tenant) |
@@ -423,6 +512,7 @@ This package's admin routes use (names configurable in `config/authentication.ph
 | :--- | :--- |
 | `System.Users.ResetPassword` | Set another user's password |
 | `System.Users.View` | Read another user's password status |
+| `System.Users.ResendActivation` | Resend another user's activation code |
 | `System.Roles.Create` / `Edit` / `Delete` | Manage roles (Edit also covers role status) |
 | `System.Permissions.Edit` | Toggle a permission active/inactive |
 | `System.Menus.View` | List menu rows (`GET /menus`) |
@@ -583,6 +673,9 @@ tree and offers `assertResolvedFor($user, $tenant)` and `assertNotResolved()`.
 - `ElgiborSolution\Authentication\Events\UserAuthenticated` (`$user`, `$request`): dispatched synchronously right
   before a token is issued (after the password, or after the 2FA code for 2FA users). A listener returning `false`, a
   string or an array cancels the login with a `401` (see [Custom Login Validation](#advanced-custom-login-validation)).
+- `Events\UserProvisioned` (`$user`, `?$subject`, `?$tenant`, `$created`): a user was created (`created` true) or an
+  existing one linked; dispatched after commit.
+- `Events\UserActivated` (`$user`, `?$tenant`): a provisioned user set a password; dispatched after commit.
 
 ## Performance
 
@@ -599,6 +692,10 @@ array cache; median of three runs per database, in ms:
 
 Warm = 0 database queries (cache reads only); cold = at most 2 queries.
 
+Provisioning (3.2) adds one query to `POST /api/login`: an `exists` on `user_activations.user_id` (unique index).
+`POST /api/activate` runs at most 4 queries (asserted in `UserProvisioningTest`); every lookup is index-backed
+(`user_activations.user_id`, `user_provisions(subject_type, subject_id)`, `users.uuid`, the login identifier).
+
 ## Testing
 
 ```bash
@@ -610,6 +707,11 @@ composer openapi:check   # docs/openapi.json up to date
 `tests/Feature/LegacyResponsesTest.php` pins every endpoint's 2.x response (envelope off) and its envelope form
 (envelope on). In your app, test login flows with `actingAs($user, 'api')` and bind a fake
 `ElgiborSolution\Authentication\Contracts\TwoFactorProvider` to control two-factor login.
+
+`Testing\UserProvisionerFake::fake()` (testing env only) replaces `UserProvisioner`: it records calls and returns an
+unsaved user, with `assertProvisioned(?callable)`, `assertProvisionedFor($subject)` and `assertNothingProvisioned()`.
+To test a real activation, use `Notification::fake()` and read `$notification->code` from the sent
+`ActivationCodeNotification`.
 
 ## Upgrading
 

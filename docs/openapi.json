@@ -211,6 +211,291 @@
     },
     "openapi": "3.1.2",
     "paths": {
+        "/api/activate": {
+            "post": {
+                "description": "The user is identified like `POST /api/login`: one of `authentication.login_fields` (default `email`) plus\nevery `authentication.login_extra_fields` (e.g. `tenant_id`). Password rules: `Password::defaults()` and\n`password_confirmation`. Every refusal (unknown user, wrong / expired / used code, locked) returns the same\n401. Rate-limited per identifier and per IP (limiter `authentication-activation`).",
+                "operationId": "activation.activate",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "code": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                    },
+                                    "email": {
+                                        "description": "Identifier (default `login_fields`); `username` instead when configured.",
+                                        "type": "string"
+                                    },
+                                    "password": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "password_confirmation": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "code",
+                                    "password",
+                                    "password_confirmation",
+                                    "email"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "const": "Account activated. You can now sign in.",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "code": {
+                                                    "maxItems": 1,
+                                                    "minItems": 1,
+                                                    "prefixItems": [
+                                                        {
+                                                            "const": "Invalid or expired activation code.",
+                                                            "type": "string"
+                                                        }
+                                                    ],
+                                                    "type": "array"
+                                                }
+                                            },
+                                            "required": [
+                                                "code"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "const": "Unauthorized",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 401,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "$ref": "#/components/schemas/MessageBag"
+                                        },
+                                        "message": {
+                                            "const": "Validation Error",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 422,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "description": "Error overview.",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Too many requests"
+                    }
+                },
+                "security": [],
+                "summary": "Activate a provisioned account: check the one-time code and set the password",
+                "tags": [
+                    "Activation"
+                ]
+            }
+        },
+        "/api/activate/resend": {
+            "post": {
+                "description": "Same identifier fields as `POST /api/activate`. Always the same 200 response, whether or not the account\nexists or is pending; nothing is sent while the account is locked. Rate-limited per identifier and per IP\n(limiter `authentication-activation-resend`).",
+                "operationId": "activation.resend",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "email": {
+                                        "description": "Identifier (default `login_fields`); `username` instead when configured.",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "email"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "const": "If the account is pending activation, a new code has been sent.",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "$ref": "#/components/schemas/MessageBag"
+                                        },
+                                        "message": {
+                                            "const": "Validation Error",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 422,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "description": "Error overview.",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Too many requests"
+                    }
+                },
+                "security": [],
+                "summary": "Send a new activation code to a pending account, on the channels chosen at provisioning",
+                "tags": [
+                    "Activation"
+                ]
+            }
+        },
         "/api/login": {
             "post": {
                 "description": "The identifier field comes from `authentication.login_fields` (default `email`; `username`\nwhen configured), and every field in `authentication.login_extra_fields` (e.g. `tenant_id`)\nis required too. Users with two-factor enabled get a challenge instead of a token; exchange\nit at `POST /api/login/two-factor` (`authentication.two_factor.uri`). With two-step login on, the token is a central token\nand `data.tenants` lists the user's tenants.",
@@ -3693,6 +3978,130 @@
                     "User"
                 ],
                 "x-permission": "System.Users.View"
+            }
+        },
+        "/api/user/{uuid}/activation/resend": {
+            "post": {
+                "description": "Ability `authentication.permissions.users_resend_activation` (default `System.Users.ResendActivation`).\nOnly users provisioned in the admin's current tenant (TenantResolver); others, unknown or already active\nusers: 404.\n\nRequires permission: `System.Users.ResendActivation`.",
+                "operationId": "activation.resendFor",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "uuid",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "const": "Activation code sent.",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "properties": {
+                                                "user": {
+                                                    "maxItems": 1,
+                                                    "minItems": 1,
+                                                    "prefixItems": [
+                                                        {
+                                                            "const": "No pending activation for this user.",
+                                                            "type": "string"
+                                                        }
+                                                    ],
+                                                    "type": "array"
+                                                }
+                                            },
+                                            "required": [
+                                                "user"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "const": "Not Found",
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 404,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "description": "Error overview.",
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Too many requests"
+                    }
+                },
+                "summary": "Send a new activation code to another user (admin). Clears a lockout",
+                "tags": [
+                    "Activation"
+                ],
+                "x-permission": "System.Users.ResendActivation"
             }
         },
         "/api/user/{uuid}/reset-password": {

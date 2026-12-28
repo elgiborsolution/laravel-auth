@@ -1,5 +1,6 @@
 <?php
 
+use ElgiborSolution\Authentication\Http\Controllers\ActivationController;
 use ElgiborSolution\Authentication\Http\Controllers\AuthController;
 use ElgiborSolution\Authentication\Http\Controllers\MenuController;
 use ElgiborSolution\Authentication\Http\Controllers\PermissionController;
@@ -14,6 +15,10 @@ Route::post('login', [AuthController::class, 'login'])
     ->middleware(array_filter([config('authentication.login_throttle') ? 'throttle:'.config('authentication.login_throttle') : null]));
 Route::post(config('authentication.two_factor.uri', 'login/two-factor'), [AuthController::class, 'twoFactorLogin'])
     ->middleware('throttle:authentication-two-factor');
+
+// Activation of provisioned users (one-time code), guests only
+Route::post('activate', [ActivationController::class, 'activate'])->middleware('throttle:authentication-activation');
+Route::post('activate/resend', [ActivationController::class, 'resend'])->middleware('throttle:authentication-activation-resend');
 
 Route::middleware('auth:api')->group(function () {
     // Auth
@@ -38,6 +43,7 @@ Route::middleware('auth:api')->group(function () {
 
     Route::post('user/{uuid}/reset-password', [AuthController::class, 'resetOtherUserPassword'])->middleware($can('users_reset_password'));
     Route::get('user/password-status/{uuid}', [UserController::class, 'passwordStatus'])->middleware($can('users_view'));
+    Route::post('user/{uuid}/activation/resend', [ActivationController::class, 'resendFor'])->middleware([$can('users_resend_activation'), 'throttle:10,1']);
 
     Route::post('roles', [RoleController::class, 'store'])->middleware($can('roles_create'));
     Route::match(['put', 'patch'], 'roles/{role}', [RoleController::class, 'update'])->middleware($can('roles_edit'));
