@@ -50,7 +50,7 @@ Routes: one `PackageRoutes::api('authentication')` group; paths relative to `rou
 | GET | /api/user/password-status/{uuid} | System.Users.View | Another user's password status |
 | POST | /api/activate | none (limiter `authentication-activation`) | Activate a provisioned user: code + new password |
 | POST | /api/activate/resend | none (limiter `authentication-activation-resend`) | New code; same 200 for every identifier |
-| POST | /api/user/{uuid}/activation/resend | System.Users.ResendActivation, throttle 10,1 | Admin resend (current tenant only, else 404); clears lockout |
+| POST | /api/user/{uuid}/activation/resend | System.Users.ResendActivation, throttle 10,1 | Admin resend (current tenant only, else 404); resets attempts, clears lock |
 | GET | /api/me/menu | auth:api | User's menu tree; ETag / 304 |
 | GET | /api/menus | System.Menus.View | Base rows + current tenant's rows |
 | POST | /api/menus | System.Menus.Manage (`scope=base`) / System.Menus.Edit (`scope=tenant`) | Custom link or tenant override |
@@ -63,7 +63,7 @@ Routes: one `PackageRoutes::api('authentication')` group; paths relative to `rou
 - `permissions`: map key => ability guarding this package's admin routes (rename here).
 - `permission_discovery`: `true` (default) makes `sync-permissions` also collect every other config's `permissions` key (flattened); `false` = only `authentication.permissions` + CLI names.
 - `menu`: list of items (`key`, `label`, `icon`, `route` or `url`, `parent`, `order`, `permission` string or any-of list, `context` global|tenant|all, `badge` MenuBadge class); `menu_discovery` (default true) also collects every other config's `menu` key; `menu_cache_ttl` (default 3600 s); `menu_max_depth` (default 5); `menu_max_custom_links` per tenant (default 200); `menu_url_hosts` (null = any https host, or a list of allowed hosts).
-- `activation`: `code_length` (6), `ttl` (1440 min), `max_attempts` (5), `lockout` (15 min), `channels` (`['mail']`), `notification` (class), `whatsapp_template` (null or `{name, language, copy_code_button}`).
+- `activation`: `code_length` (6), `ttl` (1440 min), `max_attempts` (5, total per activation; then locked until admin resend), `channels` (`['mail']`), `notification` (class), `whatsapp_template` (null or `{name, language, copy_code_button}`).
 - `login_fields`: identifier fields accepted at login (`email`, `username`).
 - `login_extra_fields`: extra required login fields (e.g. `tenant_id`), carried into 2FA step.
 - `load_relations`: relations eager-loaded for `/api/me`.
@@ -97,8 +97,9 @@ Packages integrate by exposing `'permissions' => ['key' => 'Module.Resource.Acti
 - Permission names are exactly three PascalCase segments; `Gate::before` only answers for that format and never denies (returns null otherwise).
 - Inactive roles (`is_active` false) and inactive permissions (`status` != 1) grant nothing.
 - 2FA challenges: stored hashed in cache, expiring, single use, attempt-limited; every failure returns the same 401.
-- Activation codes: only an HMAC (APP_KEY + user id) is stored, `hash_equals`, single use (row deleted), expiring, `max_attempts` then code burned + lockout; never logged, never in the `database` notification payload, notification not queued. Activate/resend give one response for every failure / identifier; identifier matching several users = no match. Pending users (row in `user_activations`) are refused at login with the wrong-password 401.
-- Provisioning is idempotent per subject (`unique(subject_type, subject_id)`), joins the caller's transaction, never changes an existing user it links (`match`).
+- Activation codes: only an HMAC (APP_KEY + user id) is stored, `hash_equals`, single use (row deleted), expiring, `max_attempts` total then code burned + locked until provisioning/admin resend (public resend never resets attempts or lock; limiter key = findUser() fields, trimmed + lowercased); never logged (delivery errors reported without message), notification must not implement ShouldQueue, never in the `database` notification payload, notification not queued. Activate/resend give one response for every failure / identifier; identifier matching several users = no match. Pending users (row in `user_activations`) are refused at login with the wrong-password 401.
+- Provisioning is idempotent per subject (`unique(subject_type, subject_id)`), joins the caller's transaction, never changes an existing user it links (`match`, pending + same role unless `forceLink`), refuses privileged attribute keys, maps unique violations to 409.
+- `POST /user/{uuid}/reset-password`: target must be in the admin's current tenant when users has the tenant column (else 404); `Password::defaults()`; revokes tokens; deletes a pending activation.
 - Never `Cache::flush()`; invalidate via `AuthCache::invalidate()`.
 - `sync-permissions` is additive and idempotent: it never edits or deletes existing permissions.
 - Released migrations are immutable: schema changes go in a new migration with rerun-safe guards (`Schema::hasTable` / `hasColumn`, as the existing migrations do).

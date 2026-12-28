@@ -15,6 +15,10 @@ A `config/authentication.php` published before 3.2 keeps working: `activation.*`
 codes by WhatsApp or laravel-email, install those packages and give your User model the `Notifiable` trait and the
 routes they need (e.g. `routeNotificationForWhatsApp()`).
 
+`POST /api/user/{uuid}/reset-password` now returns `404` for users outside the admin's current tenant (when the
+users table has the `elgibor.tenancy.user_attribute` column) and applies `Password::defaults()` (default: min 8, as
+before). Rotating `APP_KEY` invalidates pending activation codes.
+
 ## From 3.0 to 3.1
 
 No breaking changes. 3.1 adds menu management:

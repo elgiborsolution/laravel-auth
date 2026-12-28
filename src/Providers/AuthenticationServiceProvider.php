@@ -3,6 +3,7 @@
 namespace ElgiborSolution\Authentication\Providers;
 
 use ElgiborSolution\Authentication\Console\InstallCommand;
+use ElgiborSolution\Authentication\Http\Controllers\ActivationController;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use ElgiborSolution\Authentication\Console\SyncMenuCommand;
 use ElgiborSolution\Authentication\Console\SyncPermissionsCommand;
@@ -81,10 +82,7 @@ class AuthenticationServiceProvider extends ServiceProvider
             ->by(hash('sha256', (string) $request->input('challenge')).'|'.$request->ip()));
 
         // Activation codes: per identifier (any IP) and per IP. Apps may redefine these limiters.
-        $identifier = fn ($request) => hash('sha256', (string) json_encode($request->only(array_merge(
-            (array) config('authentication.login_fields', ['email']),
-            (array) config('authentication.login_extra_fields', []),
-        ))));
+        $identifier = fn ($request) => ActivationController::identifierKey($request);
         RateLimiter::for('authentication-activation', fn ($request) => [
             Limit::perMinute(10)->by('activate:'.$identifier($request)),
             Limit::perMinute(30)->by('activate-ip:'.$request->ip()),

@@ -15,7 +15,6 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 
-use function Illuminate\Support\defer;
 
 class ActivationController extends Controller
 {
@@ -61,7 +60,7 @@ class ActivationController extends Controller
      * Send a new activation code to a pending account, on the channels chosen at provisioning.
      *
      * Same identifier fields as `POST /api/activate`. Always the same 200 response, whether or not the account
-     * exists or is pending; nothing is sent while the account is locked. Rate-limited per identifier and per IP
+     * exists or is pending; nothing is sent while the activation is locked. A resend keeps the attempt counter. Rate-limited per identifier and per IP
      * (limiter `authentication-activation-resend`).
      */
     #[BodyParameter('email', 'Identifier (default `login_fields`); `username` instead when configured.', required: true, type: 'string')]
@@ -78,14 +77,12 @@ class ActivationController extends Controller
             return $this->resent();
         }
 
-        // After the response, so its timing does not tell pending accounts from others.
-        defer(function () use ($request, $tenant) {
-            $user = $this->findUser($request);
-            $row = $user ? UserActivation::query()->where('user_id', $user->getKey())->first() : null;
-            if ($user && $row && ($tenant === null || $row->tenant_id === $tenant)) {
-                $this->codes->resend($user);
-            }
-        });
+        // Inline (the response is the same either way); a deferred callback never runs under a legacy HTTP kernel.
+        $user = $this->findUser($request);
+        $row = $user ? UserActivation::query()->where('user_id', $user->getKey())->first() : null;
+        if ($user && $row && ($tenant === null || $row->tenant_id === $tenant)) {
+            $this->codes->resend($user);
+        }
 
         return $this->resent();
     }
@@ -96,7 +93,7 @@ class ActivationController extends Controller
     }
 
     /**
-     * Send a new activation code to another user (admin). Clears a lockout.
+     * Send a new activation code to another user (admin). Resets the attempt counter and clears a lock.
      *
      * Ability `authentication.permissions.users_resend_activation` (default `System.Users.ResendActivation`).
      * Only users provisioned in the admin's current tenant (TenantResolver); others, unknown or already active
@@ -133,21 +130,43 @@ class ActivationController extends Controller
         return $rules;
     }
 
-    /** Exactly one user matching the identifier (+ extra fields); an ambiguous match is no match. */
-    protected function findUser(Request $request): ?Model
+    /**
+     * The identifier as findUser() uses it: the first filled `login_fields` entry plus every `login_extra_fields`.
+     *
+     * @return array<string, string> empty when no login field is filled
+     */
+    public static function identifier(Request $request): array
     {
         $criteria = [];
         foreach ((array) config('authentication.login_fields', ['email']) as $field) {
-            if ($request->filled($field)) {
+            if ($request->filled($field) && is_scalar($request->input($field))) {
                 $criteria[$field] = (string) $request->input($field);
                 break;
             }
         }
         if ($criteria === []) {
-            return null;
+            return [];
         }
         foreach ((array) config('authentication.login_extra_fields', []) as $field) {
-            $criteria[$field] = (string) $request->input($field);
+            $value = $request->input($field);
+            $criteria[$field] = is_scalar($value) ? (string) $value : '';
+        }
+
+        return $criteria;
+    }
+
+    /** Rate-limiter key for the identifier: same fields as findUser(), trimmed and lowercased. */
+    public static function identifierKey(Request $request): string
+    {
+        return hash('sha256', (string) json_encode(array_map(fn ($v) => mb_strtolower(trim($v)), static::identifier($request))));
+    }
+
+    /** Exactly one user matching the identifier (+ extra fields); an ambiguous match is no match. */
+    protected function findUser(Request $request): ?Model
+    {
+        $criteria = static::identifier($request);
+        if ($criteria === []) {
+            return null;
         }
 
         $model = config('auth.providers.users.model', 'App\Models\User');

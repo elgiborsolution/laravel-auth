@@ -7,6 +7,10 @@ use ElgiborSolution\Authentication\Events\UserAuthenticated;
 use ElgiborSolution\Authentication\Http\Resources\UserResource;
 use ElgiborSolution\Authentication\Models\UserActivation;
 use Illuminate\Database\QueryException;
+use ElgiborSolution\Support\Tenancy\TenantResolver;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rules\Password;
 use ElgiborSolution\Authentication\Traits\ApiResponse;
 use ElgiborSolution\Support\Http\ApiResponse as Envelope;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -492,6 +496,10 @@ class AuthController extends Controller
     /**
      * Reset another user's password using their UUID.
      *
+     * Ability `System.Users.ResetPassword`. Only users of the admin's current tenant (when the users table has the
+     * `elgibor.tenancy.user_attribute` column); others: 404. Password rules: `Password::defaults()`. Revokes the
+     * user's Passport tokens and replaces a pending activation code.
+     *
      * @param  Request  $request
      * @param  string  $uuid
      * @return JsonResponse
@@ -499,7 +507,7 @@ class AuthController extends Controller
     public function resetOtherUserPassword(Request $request, string $uuid): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'password' => 'required|string|min:8|confirmed',
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
         ]);
 
         if ($validator->fails()) {
@@ -509,13 +517,27 @@ class AuthController extends Controller
         $userModel = config('auth.providers.users.model', \App\Models\User::class);
         $user = $userModel::where('uuid', $uuid)->first();
 
-        if (! $user) {
+        // Only users of the admin's current tenant (TenantResolver); others look like unknown users. Without a
+        // tenant column on users (database-per-tenant or single tenant) the connection already isolates tenants.
+        $tenants = app(TenantResolver::class);
+        $column = (string) config('elgibor.tenancy.user_attribute', 'tenant_id');
+        $scoped = $user && $column !== '' && (str_contains($column, '.') || Schema::hasColumn($user->getTable(), $column));
+        if (! $user || ($scoped && $tenants->forUser($user) !== $tenants->current($request))) {
             return $this->errorResponse(['user' => ['User not found']], 404, 'User Not Found');
         }
 
-        $user->password = Hash::make($request->input('password'));
-        $user->password_changed_at = now();
-        $user->save();
+        DB::transaction(function () use ($user, $request) {
+            $user->password = Hash::make($request->input('password'));
+            $user->password_changed_at = now();
+            $user->save();
+            if (method_exists($user, 'tokens')) {
+                $user->tokens()->update(['revoked' => true]); // sessions of whoever held the old password end
+            }
+            // An admin-set password replaces a pending activation code (if the table is migrated).
+            if (Schema::hasTable('user_activations')) {
+                UserActivation::query()->where('user_id', $user->getKey())->delete();
+            }
+        });
 
         return $this->successResponse('Password reset successfully');
     }

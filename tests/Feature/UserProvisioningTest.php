@@ -176,7 +176,7 @@ class UserProvisioningTest extends TestCase
             $this->assertSame('USER_ALREADY_EXISTS', $e->errorCode());
         }
 
-        $linked = UserProvisioner::provision(['name' => 'Budi', 'email' => 'old@example.com'], roles: ['Salesman'], subject: $subject, match: 'email');
+        $linked = UserProvisioner::provision(['name' => 'Budi', 'email' => 'old@example.com'], roles: ['Salesman'], subject: $subject, match: 'email', forceLink: true); // active user, other role: explicit opt-in
 
         $this->assertTrue($linked->is($existing));
         $this->assertNull($linked->fresh()->roles_id); // roles, password and activation untouched
@@ -279,9 +279,10 @@ class UserProvisioningTest extends TestCase
         $this->postJson('api/activate/resend', ['email' => $user->email])->assertOk();
         Notification::assertSentToTimes($user, ActivationCodeNotification::class, 1);
 
-        $this->travel(config('authentication.activation.lockout') + 1)->minutes();
+        // No time-based unlock: only provisioning or an admin resend issues a new code.
+        $this->travel(1)->days();
         $this->postJson('api/activate/resend', ['email' => $user->email])->assertOk();
-        Notification::assertSentToTimes($user, ActivationCodeNotification::class, 2);
+        Notification::assertSentToTimes($user, ActivationCodeNotification::class, 1);
     }
 
     public function test_resend_replaces_the_code_and_never_reveals_whether_the_user_exists(): void

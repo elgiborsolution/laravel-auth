@@ -18,7 +18,7 @@ use PHPUnit\Framework\Assert;
  */
 class UserProvisionerFake extends UserProvisioner
 {
-    /** @var list<array{attributes: array<string, mixed>, roles: list<string>, tenant: ?string, subject: ?Model, channels: ?list<string>, match: ?string}> */
+    /** @var list<array{attributes: array<string, mixed>, roles: list<string>, tenant: ?string, subject: ?Model, channels: ?list<string>, match: ?string, forceLink: bool}> */
     public array $calls = [];
 
     public function __construct()
@@ -38,9 +38,10 @@ class UserProvisionerFake extends UserProvisioner
         return $fake;
     }
 
-    public function provision(array $attributes, array $roles = [], ?string $tenant = null, ?Model $subject = null, ?array $channels = null, ?string $match = null): Model
+    public function provision(array $attributes, array $roles = [], ?string $tenant = null, ?Model $subject = null, ?array $channels = null, ?string $match = null, bool $forceLink = false): Model
     {
-        $this->calls[] = compact('attributes', 'roles', 'tenant', 'subject', 'channels', 'match');
+        static::assertAllowedAttributes($attributes);
+        $this->calls[] = compact('attributes', 'roles', 'tenant', 'subject', 'channels', 'match', 'forceLink');
 
         return (new ($this->userModel()))->forceFill($attributes);
     }

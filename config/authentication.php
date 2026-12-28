@@ -192,8 +192,9 @@ return [
     |
     |   code_length       digits (6-12)
     |   ttl               minutes a code stays valid
-    |   max_attempts      wrong codes before the code is discarded and the
-    |                     account is locked for `lockout` minutes (then resend)
+    |   max_attempts      wrong codes per activation in total; then the code is
+    |                     discarded and the activation stays locked until an
+    |                     admin resends (public resends keep the counter)
     |   channels          default notification channels when provision() gets
     |                     none, e.g. ['mail'], ['whatsapp', 'esolution-email']
     |                     (laravel-whatsapp-meta / laravel-email channels)
@@ -210,7 +211,6 @@ return [
         'code_length' => 6,
         'ttl' => 1440,
         'max_attempts' => 5,
-        'lockout' => 15,
         'channels' => ['mail'],
         'notification' => ElgiborSolution\Authentication\Notifications\ActivationCodeNotification::class,
         'whatsapp_template' => null,

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $attempts
  * @property ?string $code_hash
  * @property ?\Illuminate\Support\Carbon $expires_at
- * @property ?\Illuminate\Support\Carbon $locked_until
+ * @property ?\Illuminate\Support\Carbon $locked_at
  * @property list<string> $channels
  * @property string $tenant_id
  */
@@ -24,13 +24,13 @@ class UserActivation extends Model
 
     protected $casts = [
         'expires_at' => 'datetime',
-        'locked_until' => 'datetime',
+        'locked_at' => 'datetime',
         'channels' => 'array',
         'attempts' => 'integer',
     ];
 
     public function isLocked(): bool
     {
-        return $this->locked_until !== null && $this->locked_until->isFuture();
+        return $this->locked_at !== null;
     }
 }

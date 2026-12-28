@@ -387,7 +387,7 @@
         },
         "/api/activate/resend": {
             "post": {
-                "description": "Same identifier fields as `POST /api/activate`. Always the same 200 response, whether or not the account\nexists or is pending; nothing is sent while the account is locked. Rate-limited per identifier and per IP\n(limiter `authentication-activation-resend`).",
+                "description": "Same identifier fields as `POST /api/activate`. Always the same 200 response, whether or not the account\nexists or is pending; nothing is sent while the activation is locked. A resend keeps the attempt counter. Rate-limited per identifier and per IP\n(limiter `authentication-activation-resend`).",
                 "operationId": "activation.resend",
                 "requestBody": {
                     "content": {
@@ -4097,7 +4097,7 @@
                         "description": "Too many requests"
                     }
                 },
-                "summary": "Send a new activation code to another user (admin). Clears a lockout",
+                "summary": "Send a new activation code to another user (admin). Resets the attempt counter and clears a lock",
                 "tags": [
                     "Activation"
                 ],
@@ -4106,7 +4106,7 @@
         },
         "/api/user/{uuid}/reset-password": {
             "post": {
-                "description": "Requires permission: `System.Users.ResetPassword`.",
+                "description": "Ability `System.Users.ResetPassword`. Only users of the admin's current tenant (when the users table has the\n`elgibor.tenancy.user_attribute` column); others: 404. Password rules: `Password::defaults()`. Revokes the\nuser's Passport tokens and replaces a pending activation code.\n\nRequires permission: `System.Users.ResetPassword`.",
                 "operationId": "auth.resetOtherUserPassword",
                 "parameters": [
                     {
@@ -4124,11 +4124,9 @@
                             "schema": {
                                 "properties": {
                                     "password": {
-                                        "minLength": 8,
                                         "type": "string"
                                     },
                                     "password_confirmation": {
-                                        "minLength": 8,
                                         "type": "string"
                                     }
                                 },

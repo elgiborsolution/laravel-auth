@@ -391,10 +391,16 @@ UserProvisioner::provisionFor($salesman, [
 - **Idempotent per subject**: `user_provisions` has `unique(subject_type, subject_id)`. A second call for the same
   subject returns the linked user and sends nothing. Two concurrent calls: the second fails on the unique index and
   its transaction rolls back.
-- **Existing users**: when a user with the same identifier (`login_fields` present in the attributes, scoped to the
-  tenant column when the users table has one) already exists, `provision()` throws `UserProvisioningException` (409,
-  `USER_ALREADY_EXISTS`). Pass `match: 'email'` (or set `match` in the spec block) to link that user instead; a
-  linked user keeps its role, password and activation state (no code is sent).
+- **Existing users**: when a user with the same identifier (`login_fields` present in the attributes, compared
+  case-insensitively, scoped to the tenant column when the users table has one) already exists, or the insert hits
+  a unique index (e.g. an email unique across tenants), `provision()` throws `UserProvisioningException` (409,
+  `USER_ALREADY_EXISTS`). Pass `match: 'email'` (or `match` in the spec block) to link that user instead, but only
+  for identifiers you have verified: linking takes a still-pending user with the requested role; an active user or
+  another role is refused (409 `USER_LINK_REFUSED`) unless you pass `forceLink: true` (spec `force_link`). A linked
+  user keeps its role, password and activation state (no code is sent).
+- **Attributes**: user columns only. `id`, `roles_id`, `uuid`, the tenant column, `is_admin`, `email_verified_at`,
+  `two_factor_*`, `password*` and `remember_token` (any case) throw `InvalidArgumentException`; role and tenant come
+  from their parameters.
 - **Tenant**: stored on the link and the activation; also written to the users column named by
   `elgibor.tenancy.user_attribute` when that column exists.
 - `UserProvisioner::isPending($user)`, `UserProvisioner::userFor($subject)`.
@@ -403,16 +409,25 @@ UserProvisioner::provisionFor($salesman, [
 
 - Numeric (`activation.code_length`, default 6), expiring (`activation.ttl`, default 1440 minutes), single use.
 - Stored only as HMAC-SHA256 keyed with `APP_KEY` and bound to the user id; compared with `hash_equals`. The
-  plaintext exists only in memory and in the message delivered to the user. Rotating `APP_KEY` invalidates pending
-  codes (resend).
-- `activation.max_attempts` (default 5) wrong codes discard the code and lock the activation for
-  `activation.lockout` minutes (default 15); a new code must be requested afterwards.
+  plaintext exists only in memory and in the message delivered to the user.
+- `activation.max_attempts` (default 5) wrong codes per activation **in total** discard the code and lock the
+  activation. It stays locked (no time-based unlock) until an admin resends (`POST /api/user/{uuid}/activation/resend`),
+  which issues a new code and resets the counter. Public resends send a new code but keep the counter and send
+  nothing while locked, so they never add guesses.
+- Worst case for an attacker: `max_attempts` guesses per code issued by provisioning or an admin, whatever the time
+  or number of IPs: with the defaults 5 guesses against 10^6 codes (5 in a million) until an admin acts, not per day.
+  The rate limits below only slow the attempts further.
+- Trade-off: anyone who knows an identifier can lock a pending activation with wrong codes (or use up resends). This
+  only delays the person; an admin resend recovers it. Watch for repeated locks.
+- Rotating `APP_KEY` invalidates every pending code (the stored hashes no longer match): admins resend.
 - Delivered by `Notifications\ActivationCodeNotification` (class configurable) on the channels chosen at
   provisioning: `mail`, `whatsapp` (laravel-whatsapp-meta; set `activation.whatsapp_template` for an approved
   template, required outside a 24-hour conversation), `esolution-email` (laravel-email) or any custom channel. Those
   packages are optional; the notifiable routes apply (`routeNotificationForWhatsApp()`, the `email` attribute). The
-  `database` payload never contains the code. The notification is sent synchronously (not queued) so the code is not
-  written to a queue payload; a delivery error is reported and the user can request a resend.
+  `database` payload never contains the code. The notification is sent synchronously: a notification class that
+  implements `ShouldQueue` is refused (`LogicException`), because the code would be written to the queue payload. A
+  delivery error is reported as `RuntimeException('Activation code delivery failed (<class>).')` without the original
+  message (channel errors may quote the text); the user can request a resend.
 
 ```http
 POST /api/activate
@@ -427,11 +442,12 @@ then signs in normally. When the request acts in a tenant (`TenantResolver::curr
 tenant are accepted.
 
 `POST /api/activate/resend` (same identifier fields) always answers `200` with the same message; a new code is sent
-only to a pending, unlocked account, after the response is sent (`defer()`), so timing does not reveal pending
-accounts. Admins resend with `POST /api/user/{uuid}/activation/resend`
-(`System.Users.ResendActivation`, users of the admin's current tenant only, others `404`), which also clears a lockout.
+only to a pending, unlocked account (inline; the response body is identical either way). Admins resend with `POST /api/user/{uuid}/activation/resend`
+(`System.Users.ResendActivation`, users of the admin's current tenant only, others `404`), which also resets the
+attempt counter and clears a lock.
 
-Rate limits (redefine the limiters in your app to change them): `authentication-activation` 10/min per identifier
+Rate limits (redefine the limiters in your app to change them; the identifier key is the first filled
+`login_fields` entry plus `login_extra_fields`, trimmed and lowercased, exactly the fields used to find the user): `authentication-activation` 10/min per identifier
 and 30/min per IP; `authentication-activation-resend` 3 per 10 min per identifier and 10/min per IP; admin resend
 10/min.
 
@@ -439,8 +455,7 @@ and 30/min per IP; `authentication-activation-resend` 3 per 10 min per identifie
 | :--- | :--- | :--- |
 | `code_length` | `6` | Digits (6-12) |
 | `ttl` | `1440` | Minutes a code is valid |
-| `max_attempts` | `5` | Wrong codes before the code is discarded and the activation locked |
-| `lockout` | `15` | Lock minutes |
+| `max_attempts` | `5` | Wrong codes per activation in total before the code is discarded and the activation locked until an admin resends |
 | `channels` | `['mail']` | Channels when `provision()` gets none |
 | `notification` | `ActivationCodeNotification::class` | Notification class (extend it to change texts) |
 | `whatsapp_template` | `null` | `['name' => ..., 'language' => 'id', 'copy_code_button' => true]`: code as body parameter (and copy-code button) |
@@ -483,7 +498,7 @@ require it (see [Permissions](#permissions)); without it they return `403`.
 | **PUT** | `/roles/status/{id}` | Change role status | `System.Roles.Edit` |
 | **GET** | `/permissions` | List all available permissions | — |
 | **PATCH** | `/permissions/{id}/toggle-status` | Toggle permission status (Active 1 / Inactive 9) | `System.Permissions.Edit` |
-| **POST** | `/user/{uuid}/reset-password` | Set another user's password | `System.Users.ResetPassword` |
+| **POST** | `/user/{uuid}/reset-password` | Set another user's password (current tenant only, else `404`; revokes tokens, replaces a pending activation) | `System.Users.ResetPassword` |
 | **GET** | `/user/password-status/{uuid}` | Read another user's password status | `System.Users.View` |
 | **POST** | `/user/{uuid}/activation/resend` | Send a new activation code to a pending user of the current tenant | `System.Users.ResendActivation` |
 | **GET** | `/me/menu` | The signed-in user's menu tree (ETag, `304`) | — |

@@ -30,7 +30,7 @@ return new class extends Migration
                 $table->string('code_hash', 64)->nullable();
                 $table->timestamp('expires_at')->nullable();
                 $table->unsignedSmallInteger('attempts')->default(0);
-                $table->timestamp('locked_until')->nullable();
+                $table->timestamp('locked_at')->nullable(); // set at max_attempts; only a new code from provisioning or an admin clears it
                 $table->json('channels');
                 $table->timestamps();
             });

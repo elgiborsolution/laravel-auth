@@ -7,6 +7,7 @@ use ElgiborSolution\Authentication\Models\Role;
 use ElgiborSolution\Authentication\Models\UserProvision;
 use ElgiborSolution\Support\Tenancy\TenantResolver;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -27,26 +28,29 @@ class UserProvisioner
      * UserProvisioned go out after commit.
      *
      * Idempotent per $subject: a subject that already has a user returns it unchanged. When a user with the same
-     * identifier already exists, it throws UserProvisioningException (409) unless $match names the attribute to
-     * link on; a linked existing user keeps its role, password and activation state.
+     * identifier (case-insensitive) already exists, it throws UserProvisioningException (409) unless $match names
+     * the attribute to link on. Linking only takes a still-pending user with the requested role; an active user or
+     * another role needs $forceLink (409 otherwise). A linked user keeps its role, password and activation state.
+     * Use $match only for identifiers you have verified (e.g. a confirmed phone number).
+     *
+     * $attributes cannot set id, roles_id, uuid, the tenant column, is_admin, email_verified_at, two_factor_*,
+     * password* or remember_token (InvalidArgumentException): roles and tenant come from their parameters.
      *
      * @param  array<string, mixed>  $attributes
      * @param  list<string>  $roles
      * @param  ?list<string>  $channels  default `authentication.activation.channels`
      * @param  ?string  $tenant  default TenantResolver::current()
      */
-    public function provision(array $attributes, array $roles = [], ?string $tenant = null, ?Model $subject = null, ?array $channels = null, ?string $match = null): Model
+    public function provision(array $attributes, array $roles = [], ?string $tenant = null, ?Model $subject = null, ?array $channels = null, ?string $match = null, bool $forceLink = false): Model
     {
-        if (array_key_exists('password', $attributes)) {
-            throw new InvalidArgumentException('Provisioned users get no password: they set one on activation.');
-        }
+        static::assertAllowedAttributes($attributes);
         if (count($roles) > 1) {
             throw new InvalidArgumentException('A user has one role (roles_id): pass at most one role name.');
         }
         $channels = ActivationCodes::channels($channels ?? (array) config('authentication.activation.channels', ['mail']));
         $tenant ??= app(TenantResolver::class)->current();
 
-        return DB::transaction(function () use ($attributes, $roles, $tenant, $subject, $channels, $match) {
+        return DB::transaction(function () use ($attributes, $roles, $tenant, $subject, $channels, $match, $forceLink) {
             $model = $this->userModel();
 
             if ($subject && $link = $this->linkOf($subject)) {
@@ -72,7 +76,10 @@ class UserProvisioner
                 ->when($tenantColumn, fn ($q) => $q->where($tenantColumn, $tenant))
                 ->where(function ($q) use ($identifiers, $attributes) {
                     foreach ($identifiers as $field) {
-                        $q->orWhere($field, $attributes[$field]);
+                        // shortcut: lower() skips a plain index on the column; fine for a rare write path.
+                        is_string($attributes[$field])
+                            ? $q->orWhereRaw('lower('.$q->getGrammar()->wrap($field).') = ?', [mb_strtolower($attributes[$field])])
+                            : $q->orWhere($field, $attributes[$field]);
                     }
                 })
                 ->first();
@@ -82,15 +89,25 @@ class UserProvisioner
             }
 
             if ($existing) {
+                $sameRole = ($existing->getAttribute('roles_id') === null ? null : (int) $existing->getAttribute('roles_id')) === ($roleId === null ? null : (int) $roleId);
+                if (! $forceLink && (! $sameRole || ! ActivationCodes::isPending($existing))) {
+                    throw UserProvisioningException::linkRefused();
+                }
                 $user = $existing;
             } else {
                 $user = new $model;
-                $user->forceFill($attributes + array_filter([
+                // Defaults win over $attributes (privileged keys are refused above anyway).
+                $user->forceFill(array_filter([
                     'uuid' => (string) Str::uuid(),
                     'password' => Hash::make(Str::random(64)), // unusable until activation
                     'roles_id' => $roleId,
                     $tenantColumn => $tenant,
-                ], fn ($v, $k) => $v !== null && $k !== '', ARRAY_FILTER_USE_BOTH))->save();
+                ], fn ($v, $k) => $v !== null && $k !== '', ARRAY_FILTER_USE_BOTH) + $attributes);
+                try {
+                    $user->save();
+                } catch (UniqueConstraintViolationException) {
+                    throw UserProvisioningException::userExists(); // e.g. an email unique across tenants
+                }
                 $this->codes->issue($user, $channels, $tenant);
             }
 
@@ -120,7 +137,7 @@ class UserProvisioner
     public function provisionFor(Model $subject, array $spec, ?string $tenant = null): Model
     {
         $attributes = [];
-        foreach (array_diff_key($spec, array_flip(['roles', 'activation_channels', 'match'])) as $column => $source) {
+        foreach (array_diff_key($spec, array_flip(['roles', 'activation_channels', 'match', 'force_link'])) as $column => $source) {
             $value = $subject->getAttribute((string) $source);
             if ($value !== null && $value !== '') {
                 $attributes[$column] = $value;
@@ -135,7 +152,21 @@ class UserProvisioner
             subject: $subject,
             channels: isset($spec['activation_channels']) ? array_values((array) $spec['activation_channels']) : null,
             match: isset($spec['match']) ? (string) $spec['match'] : null,
+            forceLink: (bool) ($spec['force_link'] ?? false),
         );
+    }
+
+    /** @param  array<string, mixed>  $attributes */
+    protected static function assertAllowedAttributes(array $attributes): void
+    {
+        $tenantColumn = strtolower((string) config('elgibor.tenancy.user_attribute', 'tenant_id'));
+        foreach (array_keys($attributes) as $key) {
+            $key = strtolower((string) $key);
+            if (in_array($key, ['id', 'roles_id', 'uuid', 'is_admin', 'email_verified_at', 'remember_token', $tenantColumn], true)
+                || str_starts_with($key, 'password') || str_starts_with($key, 'two_factor_')) {
+                throw new InvalidArgumentException("[{$key}] cannot be set when provisioning: roles, tenant and password have their own flow.");
+            }
+        }
     }
 
     /** True while the user has not activated yet. */

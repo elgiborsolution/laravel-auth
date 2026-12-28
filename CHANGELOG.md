@@ -11,8 +11,11 @@ All notable changes to this package are documented here ([Keep a Changelog](http
     creates an inactive user for a domain record inside the caller's transaction, assigns the role, links the
     subject (`unique(subject_type, subject_id)`, idempotent) and sends an activation code after commit;
     `provisionFor($subject, $spec)` takes a module spec `provision_user` block; `isPending()`, `userFor()`.
-    Existing users: `UserProvisioningException` (409 `USER_ALREADY_EXISTS`) unless `match` links them unchanged.
-  - Activation codes: numeric, keyed hash at rest, single use, expiring, attempt limit with lockout; delivered by
+    Existing users (case-insensitive lookup, or a unique violation): `UserProvisioningException` (409
+    `USER_ALREADY_EXISTS`); `match` links a pending user with the requested role, others need `forceLink`
+    (409 `USER_LINK_REFUSED`). Privileged attribute keys are refused.
+  - Activation codes: numeric, keyed hash at rest, single use, expiring, total attempt limit per activation (locked
+    until an admin resends; public resends keep the counter); delivered by
     `ActivationCodeNotification` on configurable channels (`mail`, `database` without the code, `whatsapp`,
     `esolution-email`; those packages stay optional).
   - Routes `POST {prefix}/activate`, `POST {prefix}/activate/resend` (rate-limited, uniform responses) and
@@ -21,6 +24,9 @@ All notable changes to this package are documented here ([Keep a Changelog](http
   - Config `activation.*`; permission key `users_resend_activation` (added automatically to older published configs).
 
 ### Changed
+- `POST {prefix}/user/{uuid}/reset-password` only accepts users of the admin's current tenant when the users table
+  has the tenant column (others: the existing 404), applies `Password::defaults()`, revokes the user's tokens and
+  replaces a pending activation.
 - `POST {prefix}/login` refuses users with a pending activation (same 401 as a wrong password). Apps that never
   provision users are unaffected.
 
